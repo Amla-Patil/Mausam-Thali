@@ -1,0 +1,24 @@
+digraph demo {
+ graph [rankdir=LR,bgcolor="#faf8f1",pad=.3,nodesep=.35,ranksep=.64]
+ node [shape=box,style="rounded,filled",color="#c6dacf",fillcolor="#e2f2e9",fontcolor="#123d37",fontname="Helvetica",fontsize=13,margin=".18,.14"]
+ edge [color="#668880",fontname="Helvetica",fontsize=10,fontcolor="#34564b"]
+ web [label="React + Vite\nIn-memory session",fillcolor="#125c50",fontcolor=white]
+ local [label="Local rules\nSafety, meals, movement"]
+ api [label="API Gateway\nOptional demo API",fillcolor="#ffca74"]
+ clock [label="EventBridge\n3 h / daily"]
+ weather [label="Weather Lambda\nOpen-Meteo + CAMS"]
+ planner [label="Planner Lambda\nPlan, agent, prices, log"]
+ prices [label="Agmarknet\nOptional API key"]
+ db [label="DynamoDB\nCaches + decision log"]
+ model [label="Bedrock Converse\nOptional tool selection"]
+ web -> local
+ web -> api
+ api -> weather
+ api -> planner
+ clock -> weather
+ clock -> planner
+ planner -> prices
+ planner -> db
+ weather -> db
+ planner -> model [label="Allowed intent only"]
+}

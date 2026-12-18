@@ -1,0 +1,323 @@
+/* The page uses a quiet background layer and a stronger layer over the hills. */
+:root {
+  --wash: #ffe9b4;
+  --sky: #ffedc8;
+  --tint: #0d413e;
+  --filter: none;
+}
+[data-scene="rain"] {
+  --wash: #b2d9e7;
+  --sky: #d5e9f1;
+  --tint: #164456;
+  --filter: grayscale(0.65) hue-rotate(156deg) brightness(0.88);
+}
+[data-scene="snow"] {
+  --wash: #d7e5fd;
+  --sky: #eaf4ff;
+  --tint: #2b4563;
+  --filter: grayscale(0.68) hue-rotate(161deg) brightness(1.12);
+}
+[data-scene="autumn"] {
+  --wash: #ffcea3;
+  --sky: #ffe0b9;
+  --tint: #683a2d;
+  --filter: hue-rotate(-24deg) saturate(1.42);
+}
+[data-scene="spring"] {
+  --wash: #ffd6e4;
+  --sky: #fff0ef;
+  --tint: #285346;
+  --filter: hue-rotate(22deg) saturate(0.92);
+}
+[data-scene="mist"] {
+  --wash: #d4d4c8;
+  --sky: #e6e5d7;
+  --tint: #384e48;
+  --filter: grayscale(0.69) contrast(0.72);
+}
+[data-scene="night"] {
+  --wash: #abb3e8;
+  --sky: #202c51;
+  --tint: #192744;
+  --filter: grayscale(0.7) hue-rotate(175deg) brightness(0.49);
+}
+body {
+  background: linear-gradient(
+      135deg,
+      color-mix(in srgb, var(--wash) 56%, var(--bg)),
+      var(--bg) 72%
+    )
+    fixed;
+}
+.dark body {
+  background: linear-gradient(150deg, var(--tint), var(--bg) 65%) fixed;
+}
+aside,
+nav {
+  background: var(--tint);
+  transition: background-color 0.6s;
+}
+#root {
+  isolation: isolate;
+}
+#shell {
+  position: relative;
+  z-index: 0;
+}
+aside {
+  z-index: 4;
+}
+.card:not(.move) {
+  background: color-mix(in srgb, var(--card) 96%, transparent);
+}
+.hero {
+  background: var(--sky);
+  transition: background-color 0.6s;
+  isolation: isolate;
+}
+.hero .land {
+  filter: var(--filter);
+  transition: filter 0.7s;
+  mask-image: linear-gradient(to right, transparent 22%, black 58%);
+}
+.hero section {
+  z-index: 2;
+}
+[data-scene="night"] .hero {
+  color: #fff9e9;
+}
+.switches label {
+  color: #163e38;
+}
+.seasonPicker,
+.seasonPicker label {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.seasonPicker {
+  margin: 0 0 14px;
+  font-size: 14px;
+}
+.seasonPicker select {
+  width: auto;
+  min-height: 44px;
+  background: var(--card);
+  font-size: 14px;
+  padding: 8px;
+  cursor: pointer;
+}
+.pause {
+  background: var(--card);
+  border: 1px solid var(--line);
+}
+.seasonPicker small {
+  margin-left: auto;
+}
+.air {
+  pointer-events: none;
+  overflow: hidden;
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  --distance: 315px;
+}
+.air.near {
+  mask-image: linear-gradient(90deg, transparent 28%, black 58%);
+}
+@keyframes glint {
+  0%,
+  100% {
+    opacity: 0.13;
+    transform: scale(0.6);
+  }
+  48% {
+    opacity: 0.96;
+    transform: scale(1.25);
+  }
+}
+[data-scene="sun"] .near:before,
+[data-scene="night"] .near:before {
+  content: "";
+  position: absolute;
+  left: 71%;
+  top: 37%;
+  translate: -50% -50%;
+  width: 20%;
+  aspect-ratio: 1;
+  background: radial-gradient(circle, #fff9c7, transparent 68%);
+  animation: glint 6s ease-in-out infinite;
+}
+[data-scene="night"] .near:before {
+  width: 56px;
+  border-radius: 50%;
+  background: #fffae3;
+  box-shadow: 0 0 30px #fffbddaa;
+  animation: none;
+}
+@media (max-width: 650px) {
+  .seasonPicker {
+    gap: 6px;
+  }
+  .seasonPicker label {
+    gap: 6px;
+  }
+  .seasonPicker small {
+    margin: 0;
+    font-size: 12px;
+    width: 100%;
+  }
+  .hero .land,
+  .air.near {
+    mask-image: linear-gradient(transparent, black 36%);
+    height: 145px;
+    top: auto;
+  }
+  .air.near {
+    --distance: 175px;
+  }
+  [data-scene="sun"] .near:before,
+  [data-scene="night"] .near:before {
+    left: 60%;
+    width: 40px;
+  }
+}
+
+[data-motion="off"] .air:before {
+  animation-play-state: paused;
+}
+@media (prefers-reduced-motion: reduce) {
+  .air:before {
+    animation-play-state: paused !important;
+  }
+  .hero,
+  .hero .land,
+  aside,
+  nav {
+    transition: none;
+  }
+  .pause {
+    display: none;
+  }
+}
+[data-scene="frost"],
+[data-scene="cloud"] {
+  --wash: #bde0f6;
+  --sky: #d8edf7;
+  --tint: #28465d;
+  --filter: grayscale(0.55) hue-rotate(165deg);
+}
+[data-dusk="yes"] {
+  --tint: #192744;
+  --sky: #222e4b;
+  --wash: #abb3e8;
+  --filter: grayscale(0.7) hue-rotate(175deg) brightness(0.49);
+}
+[data-dusk="yes"] .hero {
+  color: #fff9e9;
+}
+.timebar {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-top: 10px;
+  padding: 6px 16px;
+  border-radius: 17px;
+  background: var(--card);
+  font-size: 14px;
+}
+.timebar input[type="range"] {
+  flex: 1;
+  min-width: 90px;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+.timebar button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+@media (max-width: 600px) {
+  .timebar {
+    gap: 7px;
+    padding: 6px 10px;
+  }
+  .timebar small {
+    width: 100%;
+  }
+  .timebar label {
+    font-size: 12px;
+  }
+}
+
+.weatherFilm {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 3;
+  width: 100%;
+  height: 100%;
+  display: block;
+  contain: strict;
+}
+[data-scene="snow"] {
+  --wash: #94c5eb;
+  --sky: #cce5f8;
+  --tint: #163c57;
+  --filter: none;
+}
+[data-scene="snow"] body {
+  background: linear-gradient(165deg, #9fc7e4 0%, #dceef9 57%, #eff6fb) fixed;
+}
+.dark[data-scene="snow"] body {
+  background: linear-gradient(165deg, #0d2b46, #244053) fixed;
+}
+[data-scene="snow"] .hero {
+  background: linear-gradient(90deg, #e2f3fc, #97c7e9);
+}
+[data-scene="snow"] .card {
+  border-color: #90b2c745;
+  box-shadow: 0 6px 18px #1b43650c;
+}
+[data-scene="snow"] .move {
+  background: #d5ebf7;
+}
+.dark[data-scene="snow"] .move {
+  background: #27485d;
+}
+[data-scene="snow"] .seasonPicker small {
+  color: var(--ink);
+}
+:root:is(
+    [data-scene="rain"],
+    [data-scene="autumn"],
+    [data-scene="night"],
+    [data-scene="spring"]
+  ):not([data-dusk="yes"]),
+:root[data-scene="night"] {
+  --filter: none;
+}
+[data-scene="night"] .hero {
+  background: #202c51;
+}
+[data-scene="night"]:not(.dark) body {
+  background: linear-gradient(165deg, #abb9da, #eceeff 74%) fixed;
+}
+[data-scene="night"]:not(.dark) .seasonPicker small {
+  color: #263c57;
+}
+[data-scene="spring"] .move {
+  background: #ffeaef;
+}
+.dark[data-scene="spring"] .move {
+  background: #493441;
+}
+[data-scene="autumn"] .move {
+  background: #ffedce;
+}
+.dark[data-scene="autumn"] .move {
+  background: #523625;
+}

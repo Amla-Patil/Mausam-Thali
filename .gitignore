@@ -1,0 +1,8 @@
+.aws-sam/
+samconfig.toml
+.env*
+node_modules/
+.DS_Store
+!.env.example
+dist/
+Mausam-Thali-Offline.html

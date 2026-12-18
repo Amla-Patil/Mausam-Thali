@@ -1,0 +1,92 @@
+.studio {
+  border-top: 4px solid var(--gold);
+  overflow-wrap: anywhere;
+}
+.studio details {
+  margin-top: 8px;
+  border-top: 1px solid var(--line);
+}
+.studio summary,
+.ranges summary {
+  padding: 13px 0;
+  color: var(--green);
+}
+.studioGrid,
+.ranges[open] {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(min(215px, 100%), 1fr));
+}
+.ranges summary {
+  grid-column: 1/-1;
+}
+.studio form,
+.pills,
+.qty,
+.rangeRow {
+  display: flex;
+  gap: 7px;
+  align-items: end;
+  margin: 8px 0;
+}
+.studio form label,
+.rangeRow label {
+  flex: 1;
+  min-width: 0;
+}
+.studioGrid form {
+  margin: 0;
+}
+.studio input:not([type="checkbox"]),
+.studio select,
+.rangeRow input {
+  min-width: 0;
+  width: 100%;
+}
+.studio button,
+.qty button {
+  min-height: 44px;
+  padding: 7px 12px;
+}
+.pills,
+.qty {
+  flex-wrap: wrap;
+  align-items: center;
+}
+.pills button,
+.qty button {
+  font-size: 13px;
+  background: var(--mint);
+  color: var(--green);
+  text-align: left;
+}
+.studio .difference,
+.notice {
+  background: var(--sand);
+  padding: 0 12px;
+  border-radius: 14px;
+  color: var(--brown);
+}
+.studio .difference summary {
+  color: inherit;
+}
+.notice {
+  padding: 10px;
+}
+.audit {
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+  font-size: 14px;
+}
+.meal.changed {
+  box-shadow: inset 3px 0 var(--gold);
+  padding-left: 8px;
+}
+.studio [role="status"]:not(:empty) {
+  padding: 14px;
+  background: var(--mint);
+  border-radius: 14px;
+}
+.qty {
+  justify-content: end;
+}

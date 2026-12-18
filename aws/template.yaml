@@ -1,0 +1,121 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: Mausam Thali winter demo
+Parameters:
+  MandiKey:
+    Type: String
+    NoEcho: true
+    Default: ''
+  ModelId:
+    Type: String
+    Default: ''
+    AllowedValues: ['', 'amazon.nova-lite-v1:0']
+  WebOrigin:
+    Type: String
+    Default: http://localhost:5173
+Resources:
+  DemoData:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - {AttributeName: id, AttributeType: S}
+        - {AttributeName: sort, AttributeType: S}
+      KeySchema:
+        - {AttributeName: id, KeyType: HASH}
+        - {AttributeName: sort, KeyType: RANGE}
+      TimeToLiveSpecification:
+        AttributeName: expiresAt
+        Enabled: true
+  Forecasts:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: id
+          AttributeType: S
+      KeySchema:
+        - AttributeName: id
+          KeyType: HASH
+      TimeToLiveSpecification:
+        AttributeName: expiresAt
+        Enabled: true
+  Api:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      StageName: '$default'
+      CorsConfiguration:
+        AllowOrigins: [!Ref WebOrigin]
+        AllowHeaders: [authorization, content-type]
+        AllowMethods: [GET, POST, OPTIONS]
+      DefaultRouteSettings:
+        ThrottlingBurstLimit: 10
+        ThrottlingRateLimit: 5
+  PuneWeather:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: weather/
+      Handler: index.handler
+      Runtime: nodejs24.x
+      Timeout: 12
+      MemorySize: 256
+      Environment:
+        Variables:
+          WEATHER_TABLE: !Ref Forecasts
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: ['dynamodb:GetItem', 'dynamodb:PutItem']
+              Resource: !GetAtt Forecasts.Arn
+      Events:
+        Weather:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Method: GET
+            Path: /weather
+        WarmCache:
+          Type: Schedule
+          Properties:
+            Schedule: rate(3 hours)
+            Enabled: true
+  Planner:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: api/
+      Handler: index.handler
+      Runtime: nodejs24.x
+      Timeout: 12
+      MemorySize: 256
+      Environment:
+        Variables:
+          APP_TABLE: !Ref DemoData
+          MODEL_ID: !Ref ModelId
+          MANDI_KEY: !Ref MandiKey
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: ['dynamodb:GetItem','dynamodb:PutItem','dynamodb:Query']
+              Resource: !GetAtt DemoData.Arn
+            - Effect: Allow
+              Action: bedrock:InvokeModel
+              Resource: !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}::foundation-model/amazon.nova-lite-v1:0'
+      Events:
+        Plan:
+          Type: HttpApi
+          Properties: {ApiId: !Ref Api, Method: POST, Path: /plan}
+        Agent:
+          Type: HttpApi
+          Properties: {ApiId: !Ref Api, Method: POST, Path: /agent}
+        Safety:
+          Type: HttpApi
+          Properties: {ApiId: !Ref Api, Method: GET, Path: /safety-log}
+        Prices:
+          Type: HttpApi
+          Properties: {ApiId: !Ref Api, Method: GET, Path: /prices}
+        Refresh:
+          Type: Schedule
+          Properties: {Schedule: 'rate(1 day)', Enabled: true}
+Outputs:
+  ApiBase:
+    Value: !Sub 'https://${Api}.execute-api.${AWS::Region}.${AWS::URLSuffix}'
