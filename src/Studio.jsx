@@ -60,6 +60,7 @@ export function Studio() {
     plan,
     options,
     basePlan,
+    safety,
     setOptions,
     results,
     diff,
@@ -154,17 +155,31 @@ export function Studio() {
     if (kind === "get_today_plan")
       return setReply(meals.map((m) => m.name).join(" · "));
     setReply(
-      "Plan available. Your confirmed report passed the prototype stop rules.",
+      "The plan passed the prototype checks. Verify ingredients, cross-contact and clinical suitability before use.",
     );
   }
   async function verify() {
     setCloud("Checking…");
     try {
       const r = await request("/plan", {
-        profile: { goal: profile.goal, diet: profile.diet },
+        profile: {
+          goal: profile.goal,
+          diet: profile.diet,
+          health:
+            profile.health &&
+            Object.fromEntries(
+              Object.entries(profile.health).filter(
+                ([k]) => !["medications", "supplements"].includes(k),
+              ),
+            ),
+        },
         values: numbers,
         days,
-        options,
+        options: {
+          ...options,
+          nutrition: undefined,
+          nutritionFoods: Object.keys(options.nutrition ?? {}),
+        },
         confirmed: true,
         swaps,
       });
@@ -241,7 +256,7 @@ export function Studio() {
                 <option value="">Choose up to 10</option>
                 {Object.keys(foods)
                   .sort()
-                  .filter((x) => !exclude.includes(x))
+                  .filter((x) => !safety.blocked.has(x))
                   .map((x) => (
                     <option key={x}>{x}</option>
                   ))}
@@ -268,7 +283,7 @@ export function Studio() {
             <p className="notice">
               {results.flagged.length
                 ? "Ask your clinician about festive sweets. Your everyday snack stays in place."
-                : festivals[festival].items.some((x) => exclude.includes(x))
+                : festivals[festival].items.some((x) => safety.blocked.has(x))
                   ? "Festival snack skipped because of your exclusions."
                   : festivals[festival].name +
                     " · Today’s snack only. Regular meals stay in place."}
@@ -387,8 +402,9 @@ export function Studio() {
           </label>
           <p>
             Chat sends decision labels only. Server logs expire after 24 hours.
-            Checking the plan sends confirmed values, ranges, food preferences
-            and weather once.
+            Checking the plan sends confirmed values, ranges, restrictions,
+            health conditions, life stage, movement limitations and food
+            preferences and weather once.
           </p>
           {remote && ready && (
             <button onClick={verify}>Check plan with API</button>

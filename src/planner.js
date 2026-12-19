@@ -1,3 +1,4 @@
+import { evaluateHealth, eligible } from "./healthSafety.js";
 import { adapt } from "./adapt.js";
 import { chooseMeal, slots } from "./mealRules.js";
 import { kind } from "./conditions.js";
@@ -67,6 +68,8 @@ function buildPlan(profile, values, weatherDays, swaps = {}, options = {}) {
     return [];
   const report = assess(values, options.ranges);
   if (!report.complete || report.serious.length) return [];
+  const safety = evaluateHealth(profile.health, profile.diet, options.exclude);
+  if (safety.paused) return [];
   const rules = {
     workout(i, w) {
       if (w.chilly) return 11;
@@ -94,9 +97,20 @@ function buildPlan(profile, values, weatherDays, swaps = {}, options = {}) {
     return {
       meals,
       weather,
-      routine: [...routines[rules.workout(i, weather)]],
+      routine: safety.holdMovement
+        ? [
+            "Movement paused",
+            0,
+            "Review",
+            "Paused",
+            "Ask a clinician or physiotherapist about your limitations.",
+          ]
+        : [...routines[rules.workout(i, weather)]],
     };
   });
-  return adapt(plan, report, make, swaps, options);
+  const result = adapt(plan, report, make, swaps, options, safety);
+  return result.every((d) => d.meals.every((m) => eligible(m.items, safety)))
+    ? result
+    : [];
 }
 export { assess, buildPlan, classifyWeather };

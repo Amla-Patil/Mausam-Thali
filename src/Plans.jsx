@@ -71,6 +71,7 @@ function Weather() {
     setCold,
   } = useApp();
   const w = plan[0].weather;
+  const paused = plan[0].routine[3] === "Paused";
   const today = days[0];
   const label = {
     rain: "Rain",
@@ -129,21 +130,25 @@ function Weather() {
               US AQI {w.aqi ?? "N/A"}
             </span>
           </div>
-          <div className="window">
-            <Icon name="clock" size={17} />
-            {w.inside
-              ? "Current conditions"
-              : w.chilly
-                ? "Cold weather"
-                : "Suggested outdoor hour"}{" "}
-            <b>
+          {paused ? (
+            <p>Movement paused for review</p>
+          ) : (
+            <div className="window">
+              <Icon name="clock" size={17} />
               {w.inside
-                ? "Stay indoors"
+                ? "Current conditions"
                 : w.chilly
-                  ? "Indoor warm-up"
-                  : nextWindow(today, time)}
-            </b>
-          </div>
+                  ? "Cold weather"
+                  : "Suggested outdoor hour"}{" "}
+              <b>
+                {w.inside
+                  ? "Stay indoors"
+                  : w.chilly
+                    ? "Indoor warm-up"
+                    : nextWindow(today, time)}
+              </b>
+            </div>
+          )}
           <div className="switches">
             <label>
               <input
@@ -315,6 +320,13 @@ function Movement({ day = 0 }) {
     routine: [name, min, loc, level, steps],
     weather,
   } = plan[day];
+  if (level === "Paused")
+    return (
+      <section className="card">
+        <h2>{name}</h2>
+        <p>{steps}</p>
+      </section>
+    );
   return (
     <>
       <section className="card move">
@@ -412,7 +424,8 @@ export function Today() {
   );
 }
 export function Move() {
-  const { plan, results } = useApp();
+  const { plan, results, safety } = useApp();
+  if (safety.holdMovement) return <Movement />;
   return (
     <>
       <Weather />

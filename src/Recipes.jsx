@@ -65,6 +65,7 @@ export function Recipes({ meal, slot }) {
     chooseRecipe,
     readFood,
     safety,
+    setOptions,
   } = useApp();
   const [list, setList] = useState(null);
   const [detail, setDetail] = useState(null);
@@ -238,6 +239,29 @@ export function Recipes({ meal, slot }) {
               {records[food].description} · FDC {records[food].fdcId}
             </summary>
             <Values values={records[food].nutrients} />
+            <button
+              type="button"
+              disabled={
+                !options.nutrition?.[food] &&
+                Object.keys(options.nutrition ?? {}).length >= 6
+              }
+              onClick={() =>
+                setOptions((o) => {
+                  const nutrition = { ...o.nutrition };
+                  if (nutrition[food]) delete nutrition[food];
+                  else nutrition[food] = records[food];
+                  return { ...o, nutrition };
+                })
+              }
+            >
+              {options.nutrition?.[food]
+                ? "Remove from substitution ranking"
+                : "Use USDA data for substitutions"}
+            </button>
+            <small>
+              Up to six ingredients. This may change your weekly alternatives.
+              Nutrient presence alone cannot establish clinical suitability.
+            </small>
           </details>
         ) : (
           <button

@@ -1,5 +1,6 @@
+import { validHealth, evaluateHealth } from "./core/healthSafety.js";
 import { recipes } from "./recipes.js";
-import { nutrition } from "./nutrition.js";
+import { nutrition, cachedNutrition } from "./nutrition.js";
 import { FoodError } from "./foodProvider.js";
 import { createHash, randomUUID } from "node:crypto";
 import { buildPlan, assess } from "./core/planner.js";
@@ -106,6 +107,31 @@ async function converse(kind) {
 function valid({ confirmed, values, profile, days, swaps = {}, options = {} }) {
   return (
     confirmed === true &&
+    validHealth(profile?.health) &&
+    Object.keys(profile ?? {}).every((k) =>
+      ["diet", "goal", "age", "weight", "height", "city", "health"].includes(k),
+    ) &&
+    options &&
+    typeof options === "object" &&
+    !Array.isArray(options) &&
+    Object.keys(options).every((k) =>
+      [
+        "prices",
+        "priceStatus",
+        "nutritionFoods",
+        "budget",
+        "festival",
+        "exclude",
+        "ranges",
+      ].includes(k),
+    ) &&
+    (options.nutritionFoods === undefined ||
+      (Array.isArray(options.nutritionFoods) &&
+        options.nutritionFoods.length <= 6 &&
+        options.nutritionFoods.every(
+          (n) => typeof n === "string" && Object.hasOwn(foods, n),
+        ))) &&
+    (options.exclude === undefined || Array.isArray(options.exclude)) &&
     Array.isArray(values) &&
     values.length === 6 &&
     Array.isArray(days) &&
@@ -118,6 +144,9 @@ function valid({ confirmed, values, profile, days, swaps = {}, options = {} }) {
       "General health",
       "Lose weight",
     ].includes(profile?.goal) &&
+    swaps &&
+    typeof swaps === "object" &&
+    !Array.isArray(swaps) &&
     Object.entries(swaps).every(
       ([k, v]) => /^[0-6]-[0-3]$/.test(k) && [0, 1, 2].includes(v),
     ) &&
@@ -128,11 +157,17 @@ function valid({ confirmed, values, profile, days, swaps = {}, options = {} }) {
     (!options.exclude ||
       (Array.isArray(options.exclude) &&
         options.exclude.length <= 10 &&
-        options.exclude.every((x) => Object.hasOwn(foods, x)))) &&
+        options.exclude.every(
+          (x) => typeof x === "string" && Object.hasOwn(foods, x),
+        ))) &&
     ["", "sankranti", "lohri"].includes(options.festival ?? "") &&
     Number.isFinite(options.budget ?? 0) &&
-    Object.values(options.prices ?? {}).every(
-      (p) => Number.isFinite(p.rate) && p.rate > 0,
+    Object.entries(options.prices ?? {}).every(
+      ([name, p]) =>
+        Object.hasOwn(foods, name) &&
+        Number.isFinite(p.rate) &&
+        p.rate > 0 &&
+        p.rate < 10000,
     ) &&
     assess(values, options.ranges).complete
   );
@@ -202,15 +237,52 @@ export async function route(event, store, model = converse, io = {}) {
   if (!body || typeof body !== "object") return bad();
   if (path === "/plan" && method === "POST") {
     try {
-      if (!valid(body)) return bad();
-      const plan = buildPlan(
-        body.profile,
-        body.values,
-        body.days,
-        body.swaps,
-        body.options,
+      if (
+        Object.keys(body).some(
+          (k) =>
+            ![
+              "confirmed",
+              "profile",
+              "values",
+              "days",
+              "swaps",
+              "options",
+            ].includes(k),
+        ) ||
+        !valid(body)
+      )
+        return bad();
+      // Rehydrate public nutrient data from the cache only. Never fetch on behalf of a profile.
+      const nutrition = {};
+      await Promise.all(
+        [...new Set(body.options?.nutritionFoods ?? [])].map(async (food) => {
+          try {
+            nutrition[food] = await cachedNutrition(food, store);
+          } catch {
+            nutrition[food] = null;
+          }
+        }),
       );
-      return send(200, { plan, suppressed: !plan.length });
+      const plan = buildPlan(body.profile, body.values, body.days, body.swaps, {
+        ...body.options,
+        nutrition,
+      });
+      const safety = evaluateHealth(
+        body.profile.health,
+        body.profile.diet,
+        body.options?.exclude,
+      );
+      return send(200, {
+        plan,
+        suppressed: !plan.length,
+        ...(!plan.length
+          ? {
+              review: safety.reasons.length
+                ? safety.reasons
+                : ["No eligible plan. Review report values and restrictions."],
+            }
+          : {}),
+      });
     } catch {
       return bad();
     }

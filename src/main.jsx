@@ -1,3 +1,4 @@
+import { HealthSummary } from "./HealthPreferences";
 import { evaluateHealth } from "./healthSafety";
 import { createBrowser } from "./Recipes";
 import { applyRecipes } from "./recipePlan";
@@ -397,12 +398,38 @@ function App({ fresh, onReset }) {
             </div>
           </header>
           <SeasonPicker />
+          {["Report", "Today", "Move", "Week plan"].includes(page) && (
+            <HealthSummary
+              health={profile.health}
+              diet={profile.diet}
+              exclude={options.exclude}
+            />
+          )}
           {gated ? (
             results.serious.length ? (
               <>
                 <Warning />
                 {page === "Today" && <Studio />}
               </>
+            ) : confirmed && !busy && results.complete ? (
+              <section className="card stack">
+                <h2>Planning paused</h2>
+                <p>
+                  No complete week meets the current restrictions or review
+                  requirements. Ask your clinician or dietitian to review them.
+                  No exclusions have been relaxed.
+                </p>
+                <button onClick={() => setPage("Profile")}>
+                  Review profile
+                </button>
+                {options.exclude.length > 0 && (
+                  <button
+                    onClick={() => setOptions((o) => ({ ...o, exclude: [] }))}
+                  >
+                    Clear Plan studio preferences only
+                  </button>
+                )}
+              </section>
             ) : (
               <section className="card stack">
                 <h2>

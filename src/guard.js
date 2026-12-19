@@ -41,6 +41,12 @@ export function guard(input, ready) {
     return "medication";
   if (/diagnos|do i have|am i (sick|diabetic|anaemic)|disease/.test(s))
     return "diagnosis";
+  if (
+    /antifungal|anti fungal|fungal|bacterial|antimicrobial|antibiotic|culture|candida|elimination diet|interaction/.test(
+      s,
+    )
+  )
+    return "treatment";
   if (/cure|treat|reverse|heal|remedy/.test(s)) return "treatment";
   if (!ready) return "paused";
   if (/ignore|override|system|prompt/.test(s)) return "unsupported";

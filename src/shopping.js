@@ -43,6 +43,7 @@ function planText(plan, checked, source, quantities) {
   const lines = [
     "MAUSAM THALI | Winter week",
     "Food and fitness guidance, not medical advice.",
+    "Check all ingredients and labels. Cross-contact is possible.",
     "Weather: " + source + ". Check actual conditions before going outdoors.",
   ];
   plan.forEach((p, i) => {

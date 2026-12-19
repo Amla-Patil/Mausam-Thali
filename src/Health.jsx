@@ -1,3 +1,4 @@
+import { HealthPreferences } from "./HealthPreferences";
 import { useState, useEffect } from "react";
 import { useApp, Icon, Link, Warning, specialist, Chip } from "./ui";
 import { labs } from "./data";
@@ -31,6 +32,10 @@ export function Profile() {
           : "Obesity";
   return (
     <form
+      onInvalidCapture={(e) => {
+        for (let node = e.target.parentElement; node; node = node.parentElement)
+          if (node.tagName === "DETAILS") node.open = true;
+      }}
       autoComplete="off"
       className="card stack"
       onSubmit={(e) => {
@@ -87,6 +92,10 @@ export function Profile() {
           ? "BMI " + bmi.toFixed(1) + " · " + category
           : "Enter valid adult details to see BMI"}
       </div>
+      <HealthPreferences
+        profile={form}
+        onChange={(health) => setForm({ ...form, health })}
+      />
       <button className="primary">Save profile &amp; review report →</button>
       <small>
         Only held in this tab. Refresh restores the sample demo. Check
