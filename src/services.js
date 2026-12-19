@@ -1,5 +1,5 @@
 import { forecast } from "../aws/weather/provider.mjs";
-import { labs, sample } from "./data.js";
+import { labs } from "./data.js";
 const configured = import.meta.env?.VITE_API_BASE || "";
 export const API_BASE =
   globalThis.location?.protocol !== "file:" &&
@@ -37,11 +37,6 @@ function sampleWeather() {
       aqi: aqi + (h < 9 ? 10 : h > 18 ? 12 : 0),
     })),
   }));
-}
-// AWS API Gateway + Amazon Textract. This demo never reads file contents.
-
-async function extractReport() {
-  return new Promise((resolve) => setTimeout(() => resolve([...sample]), 2000));
 }
 // AWS API Gateway + Lambda with DynamoDB clinic records.
 
@@ -213,14 +208,7 @@ async function getWeather(
   }
 }
 
-export {
-  getWeather,
-  sampleWeather,
-  shareReport,
-  extractReport,
-  parseReportCSV,
-  findDoctors,
-};
+export { getWeather, sampleWeather, shareReport, parseReportCSV, findDoctors };
 
 export function priceOptions(data, now = Date.now()) {
   const { prices, status, source, expiresAt } = data;

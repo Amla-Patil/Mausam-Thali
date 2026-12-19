@@ -6,7 +6,7 @@ A Pune household can start with a fictional lab report, decide what to cook, see
 
 ## Start here
 
-Double-click Mausam-Thali-Offline.html for a self-contained sample. The opening week is a preconfirmed fictional walkthrough. Use Report to load a different demo, import a CSV locally or type six values. Edits require confirmation. Delete my data clears the session, then opens a blank profile. Refresh restores the walkthrough.
+Double-click Mausam-Thali-Offline.html for a self-contained sample. The opening week is a preconfirmed fictional walkthrough. Use Report to load a different demo, read a fictional PDF, use local OCR for a scan or photo, import a CSV or type six values. Edits require confirmation. Delete my data clears the session, then opens a blank profile. Refresh restores the walkthrough.
 
 For development use Node 24 and npm. From the folder containing package.json run these commands.
 
@@ -20,17 +20,23 @@ Open the Vite URL. HTTP mode requests Pune weather from Open-Meteo when no API b
 
 For a local API, run npm run api in a second terminal. Put VITE_API_BASE=http://127.0.0.1:8787 in .env.local and restart Vite. In Plan studio open Connected demo, enable fictional data and check the plan. Local storage for this server is a temporary process map. Restarting it clears its cache and decision logs. No cloud credentials required. See [AWS setup](aws/README.md) for deployment.
 
+## Optional accounts and history
+
+Open Guest in the header to continue locally or sign in through Cognito. Guest reports do not transfer into an account. The account screen has separate permissions for profile and history storage, report processing and AI. No permission is granted by signing in. After opting in, select profile sections to save or open Health History, enter a measurement date and save confirmed values. History excludes demo reports. The six charts show measurements in the planner’s canonical units. A change in a number carries no clinical interpretation.
+
+Withdrawal blocks future use without erasing earlier records. Delete individual entries or use Delete all application health data. A failed deletion can be retried after signing back in. Clear local session forgets the current tab. Sign out also requests hosted logout. Refresh returns to guest mode. See [account configuration](aws/README.md#optional-cognito-accounts).
+
 ## Architecture
 
 ![Optional cloud architecture](architecture.svg)
 
 | Area | Ownership and behavior |
 | --- | --- |
-| UI | React and Vite, JavaScript, CSS, inline SVG assets and Canvas. src/main.jsx owns ephemeral state. src/Studio.jsx holds user controls and client tool execution. |
+| UI | React and Vite, JavaScript, CSS, inline SVG assets and Canvas. src/main.jsx owns ephemeral state. src/Studio.jsx hosts the assistant. src/assistant.js checks planner eligibility and produces previews. |
 | Rules | src/planner.js checks the six values. src/mealRules.js selects each scheduled dish. src/adapt.js applies exclusions, festival choices and a weekly spending limit. src/shopping.js builds a cart and text export. |
 | Cloud | scripts/sync.cjs copies the deterministic modules into aws/api/core before tests or deployment. Edit src, then sync. aws/weather and aws/api contain Lambda entry points. |
 | Safety | src/safety-policy.json contains prototype cutoffs for the canonical units in src/data.js. They are PROTOTYPE, NOT CLINICAL. User ranges change status labels independently. Missing or invalid values and serious demo flags stop planning. |
-| Assistant | src/guard.js recognizes a small set of English phrases. It can miss symptoms and requests. It is unsuitable for triage. Only a fixed action label can reach the server. Optional Bedrock Converse selects a tool from five choices. A mismatched tool, extra arguments, generated text or an unavailable model falls back to deterministic browser logic. No generated answer is rendered. |
+| Assistant | Studio uses eleven read-only planner tools. Local phrase matching supports English and selected Hindi, Marathi and Hinglish phrases. It can miss risks and is unsuitable for triage. Optional Amazon Bedrock Converse selects one tool from structured arguments. Planner rules supply the answer even on access denial. Changes require a fresh preview and confirmation. |
 
 ## How to test the logic
 
@@ -56,7 +62,7 @@ With both local servers running, set DEMO_URL to the Vite URL and rerun tests/st
 
 ## Limits and credits
 
-Report photos and PDFs simulate extraction. CSV requires the exact headers and units in public/samples/winter.csv. Reference ranges are editable, units are fixed to avoid silent conversions. Six illustrative clinics are available, three shown initially. Call and 24-hour share are inactive simulations. No accounts, real report sharing, history, analytics, cookies or localStorage. This prototype requires clinical, privacy and security review before any real use.
+Choose local text processing for digital PDFs and local English OCR for scans or JPEG/PNG photographs. Files are limited to 8 MB, ten pages and 20 megapixels per photo. Review the source lines and correct all six values before confirming. Ambiguous results require manual entry. The portable build embeds the OCR assets, which increases its size. Optional [authenticated Textract processing](aws/reports/README.md) is disabled by default. CSV requires the exact headers and units in public/samples/winter.csv. Reference ranges are editable, units are fixed to avoid silent conversions. Six illustrative clinics are available, three shown initially. Call and 24-hour share are inactive simulations. The offline guest build keeps planner data in memory. The optional Cognito hosted login has its own session cookies. This prototype requires clinical, privacy and security review before any real use.
 
 Weather and air quality use [Open-Meteo](https://open-meteo.com/) and [CAMS](https://atmosphere.copernicus.eu/) when enabled. Review [terms and attribution](https://open-meteo.com/en/terms) before publishing. Optional price feed uses [Agmarknet via OGD India](https://data.gov.in/apis/9ef84268-d588-465a-a308-a864a43d0070) under the applicable [government data licence](https://data.gov.in/government-open-data-license-india). Verify commodity spellings, date, units and coverage against actual Pune records before presenting live prices. See THIRD-PARTY-NOTICES.txt for bundled dependencies.
 

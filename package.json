@@ -6,14 +6,18 @@
     "dev": "vite",
     "build": "vite build && node scripts/offline.cjs",
     "preview": "vite preview",
-    "test": "npm run sync && npm run build && node tests/run.cjs && node tests/studio.mjs && node tests/mandi.mjs && node tests/recipes.mjs && node tests/health.mjs",
+    "test": "npm run sync && npm run build && node tests/run.cjs && node tests/studio.mjs && node tests/mandi.mjs && node tests/recipes.mjs && node tests/health.mjs && node tests/reports.mjs && node tests/assistant.mjs && node tests/account.mjs",
     "weather": "npm run api",
     "sync": "node scripts/sync.cjs",
     "api": "npm run sync && node aws/local.cjs"
   },
   "dependencies": {
+    "@tesseract.js-data/eng": "^1.0.0",
+    "oidc-client-ts": "^3.5.0",
+    "pdfjs-dist": "^5.7.284",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "tesseract.js": "^6.0.1"
   },
   "devDependencies": {
     "@vitejs/plugin-react": "^5.2.0",

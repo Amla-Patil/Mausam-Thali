@@ -19,4 +19,22 @@ if (
   html.length < 100000
 )
   throw Error("Unexpected Vite build. Check the HTML asset links.");
-fs.writeFileSync("Mausam-Thali-Offline.html", html);
+const assets = fs
+  .readdirSync("dist/report-assets")
+  .map((name) => {
+    const data = fs
+      .readFileSync("dist/report-assets/" + name)
+      .toString("base64");
+    return (
+      '<script type="application/octet-stream" id="report-' +
+      name +
+      '">' +
+      data +
+      "</script>"
+    );
+  })
+  .join("");
+fs.writeFileSync(
+  "Mausam-Thali-Offline.html",
+  html.replace("</body>", assets + "</body>"),
+);

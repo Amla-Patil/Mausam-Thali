@@ -1,3 +1,7 @@
+import { Account, History } from "./Account.jsx";
+import { useAccount } from "./useAccount.js";
+import { accessFor } from "./accountAuth.js";
+import { useReportImport } from "./reports/useReportImport";
 import { HealthSummary } from "./HealthPreferences";
 import { evaluateHealth } from "./healthSafety";
 import { createBrowser } from "./Recipes";
@@ -14,13 +18,7 @@ import { Doctors, Profile, Report } from "./Health";
 import { assess, buildPlan } from "./planner";
 import { sample } from "./data";
 import { fmt } from "./shopping";
-import {
-  getWeather,
-  API_BASE,
-  sampleWeather,
-  extractReport,
-  parseReportCSV,
-} from "./services";
+import { getWeather, API_BASE, sampleWeather } from "./services";
 import logo from "./assets/logo.svg";
 import "./styles.css";
 import "./seasons.css";
@@ -96,15 +94,19 @@ function useForecast() {
   };
 }
 
-function App({ fresh, onReset }) {
-  const [page, setPage] = useState(fresh ? "Profile" : "Today");
+function App({ fresh, onReset, account }) {
+  const access = accessFor(account.user);
+  const [savedDraft, setSavedDraft] = useState(null);
+  const [page, setPage] = useState(
+    account.user || account.notice ? "Account" : fresh ? "Profile" : "Today",
+  );
   const [profile, setProfile] = useState(fresh ? empty : initial);
   const [report, setReport] = useState({
     numbers: fresh ? Array(6).fill(null) : sample,
     confirmed: !fresh,
     demo: !fresh,
   });
-  const [busy, setBusy] = useState(false);
+
   const [message, setMessage] = useState("");
   const [smog, setSmog] = useState(false),
     [cold, changeCold] = useState(false);
@@ -207,6 +209,8 @@ function App({ fresh, onReset }) {
     smog || cold || scenario !== "forecast" || preview !== null
       ? "Simulation"
       : feed.source;
+  const importer = useReportImport(draft, setOptions, access);
+  const busy = !!importer.stage;
   const basePlan = useMemo(() => {
     if (!confirmed || busy) return [];
     return buildPlan(profile, numbers, days, swaps, options);
@@ -223,7 +227,7 @@ function App({ fresh, onReset }) {
       ),
     [basePlan, picks, profile.diet, options, results, profile.health],
   );
-  const studio = useStudio(plan);
+  const studio = useStudio(plan, access);
   useEffect(() => {
     document.documentElement.classList.toggle("dark", dark);
   }, [dark]);
@@ -240,46 +244,49 @@ function App({ fresh, onReset }) {
     setPicks({});
     setDay(0);
   }
-  async function load(file) {
-    if (busy) return;
-    setMessage("");
-    setBusy(true);
-    try {
-      if (file?.name.toLowerCase().endsWith(".csv")) {
-        if (file.size > 16384) throw Error("Choose a CSV under 16 KB.");
-        const parsed = parseReportCSV(await file.text());
-        setOptions((o) => ({ ...o, ranges: [] }));
-        draft(parsed, false, "Six values imported locally. Verify them below.");
-      } else {
-        if (
-          file &&
-          !file.type.startsWith("image/") &&
-          file.type !== "application/pdf"
-        )
-          throw Error("Choose a CSV, photo or PDF.");
-        const fake = await extractReport();
-        setOptions((o) => ({ ...o, ranges: [] }));
-        draft(
-          fake,
-          true,
-          "Simulation complete. These are fictional sample values.",
-        );
-      }
-    } catch (e) {
-      setMessage(e.message + " Previous values unchanged.");
-    } finally {
-      setBusy(false);
-    }
-  }
   function confirm() {
     if (!results.complete || busy) return;
+    importer.release();
     setReport({ ...report, confirmed: true });
     setMessage("");
     setPage("Today");
   }
   const seasons = useSeasons(days[0], time);
+  function confirmErase() {
+    setModal({
+      title: "Delete all application data?",
+      body: "This deletes profile, history, permissions, linked uploads and account decisions. The login stays active. Textract results have separate seven-day retention.",
+      action: async () => {
+        setModal({
+          title: "Deleting data…",
+          body: "Waiting for cloud confirmation.",
+        });
+        if (busy) importer.cancel();
+        try {
+          await account.erase();
+        } catch {
+          setModal({
+            title: "Deletion unconfirmed",
+            body: "Some records may remain. Reconnect and retry Delete all application health data.",
+          });
+        }
+      },
+    });
+  }
   const api = {
+    account: { ...account, confirmErase },
+    access,
+    savedDraft,
+    cancelDraft: () => {
+      setSavedDraft(null);
+      setPage("Account");
+    },
+    reviewSaved: (saved) => {
+      setSavedDraft(saved);
+      setPage("Profile");
+    },
     ...studio,
+    picks,
     safety: evaluateHealth(profile.health, profile.diet, options.exclude),
     readFood,
     chooseRecipe,
@@ -301,6 +308,17 @@ function App({ fresh, onReset }) {
     go: setPage,
     profile,
     saveProfile: (p) => {
+      if (savedDraft) {
+        setOptions((o) => ({
+          ...o,
+          ...savedDraft.meals,
+          exclude: [
+            ...new Set([...o.exclude, ...(savedDraft.meals?.exclude ?? [])]),
+          ],
+          budget: savedDraft.budget ?? o.budget,
+        }));
+        setSavedDraft(null);
+      }
       setProfile(p);
       setChecked(new Set());
       setSwaps({});
@@ -312,7 +330,7 @@ function App({ fresh, onReset }) {
     demo,
     results,
     draft,
-    load,
+    importer,
     confirm,
     busy,
     message,
@@ -332,7 +350,12 @@ function App({ fresh, onReset }) {
     setChecked,
     plan,
   };
-  const Screen = screens[page];
+  const Screen =
+    page === "Account"
+      ? Account
+      : page === "Health History"
+        ? History
+        : screens[page];
   const gated = ["Today", "Move", "Week plan"].includes(page) && !plan.length;
   return (
     <Context.Provider value={api}>
@@ -379,6 +402,17 @@ function App({ fresh, onReset }) {
               </h1>
             </div>
             <div className="tools">
+              <button
+                className="link accountLink"
+                onClick={() => setPage("Account")}
+              >
+                {account.user
+                  ? "Account"
+                  : account.configured
+                    ? "Guest / Sign in"
+                    : "Guest"}{" "}
+                · {account.connected ? "Online" : "Offline"}
+              </button>
               <button className="chip" onClick={() => setPage("Report")}>
                 <Icon name="Report" size={16} />
                 {demo
@@ -429,11 +463,12 @@ function App({ fresh, onReset }) {
                     Clear Plan studio preferences only
                   </button>
                 )}
+                <Studio />
               </section>
             ) : (
               <section className="card stack">
                 <h2>
-                  {busy ? "Reading sample…" : "Finish setting up your plan"}
+                  {busy ? "Processing report…" : "Finish setting up your plan"}
                 </h2>
                 <button onClick={() => setPage("Report")}>
                   Review and confirm values →
@@ -448,12 +483,19 @@ function App({ fresh, onReset }) {
           Food and fitness guidance, not medical advice.
           <button
             className="link"
-            onClick={() =>
-              setModal({
-                title: "Delete my data?",
-                body: "Clear your profile, report, shopping list and session from this tab. If enabled, API decision logs expire after 24 hours.",
-                action: onReset,
-              })
+            onClick={
+              account.user
+                ? confirmErase
+                : () =>
+                    setModal({
+                      title: "Delete my data?",
+                      body: "Clear this tab’s profile, report and shopping list. Cloud cleanup is requested if needed. Textract retains results for seven days. Optional decision logs expire after 24 hours.",
+                      action: () => {
+                        void studio.deleteAudit();
+                        importer.clear();
+                        onReset();
+                      },
+                    })
             }
           >
             Delete my data
@@ -466,7 +508,15 @@ function App({ fresh, onReset }) {
 }
 // Remounting discards all personal state and isolates late async responses.
 function Session() {
-  const [id, setId] = useState(0);
-  return <App key={id} fresh={id > 0} onReset={() => setId((n) => n + 1)} />;
+  const account = useAccount();
+  if (account.loading) return <main role="status">Verifying sign-in…</main>;
+  return (
+    <App
+      key={account.revision}
+      fresh={account.revision > 0}
+      account={account}
+      onReset={account.reset}
+    />
+  );
 }
 createRoot(document.getElementById("root")).render(<Session />);

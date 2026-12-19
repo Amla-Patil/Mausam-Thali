@@ -1,13 +1,22 @@
+import { ReportInput, Evidence } from "./reports/ReportReview";
+import { Fragment } from "react";
 import { HealthPreferences } from "./HealthPreferences";
 import { useState, useEffect } from "react";
-import { useApp, Icon, Link, Warning, specialist, Chip } from "./ui";
+import { useApp, Link, Warning, specialist, Chip } from "./ui";
 import { labs } from "./data";
 import { findDoctors, shareReport } from "./services";
 import template from "./template.csv?raw";
 
 export function Profile() {
-  const { profile, saveProfile } = useApp();
-  const [form, setForm] = useState(profile);
+  const { profile, saveProfile, savedDraft, cancelDraft, options } = useApp();
+  const [form, setForm] = useState(() => {
+    const health = { ...profile.health };
+    for (const [key, values] of Object.entries(savedDraft?.health ?? {}))
+      health[key] = [...new Set([...(health[key] ?? []), ...values])];
+    return savedDraft
+      ? { ...profile, ...savedDraft.basic, ...savedDraft.dietary, health }
+      : profile;
+  });
   const bind = (key) => ({
     name: key,
     value: form[key],
@@ -18,9 +27,12 @@ export function Profile() {
     ["height", "Height (cm)", 80, 250],
     ["weight", "Weight (kg)", 20, 400],
   ];
-  const valid = fields.every(
-    ([key, , a, b]) => form[key] >= a && form[key] <= b,
-  );
+  const tooMany =
+    new Set([...options.exclude, ...(savedDraft?.meals?.exclude ?? [])]).size >
+    10;
+  const valid =
+    !tooMany &&
+    fields.every(([key, , a, b]) => form[key] >= a && form[key] <= b);
   const bmi = form.weight / (form.height / 100) ** 2;
   const category =
     bmi < 18.5
@@ -40,10 +52,22 @@ export function Profile() {
       className="card stack"
       onSubmit={(e) => {
         e.preventDefault();
-        saveProfile(form);
+        if (!tooMany) saveProfile(form);
       }}
     >
       <h2>About you</h2>
+      {savedDraft && (
+        <p className="notice">
+          Review the saved settings. Saving applies the profile and selected
+          meal and budget preferences. Existing health restrictions are
+          retained.{" "}
+          {tooMany &&
+            "Combined exclusions exceed ten. Review your preferences first."}{" "}
+          <button type="button" className="link" onClick={cancelDraft}>
+            Cancel import
+          </button>
+        </p>
+      )}
       <p>
         For adults aged 20+. BMI is a screening measure. This demo covers Pune.
       </p>
@@ -96,9 +120,11 @@ export function Profile() {
         profile={form}
         onChange={(health) => setForm({ ...form, health })}
       />
-      <button className="primary">Save profile &amp; review report →</button>
+      <button disabled={tooMany} className="primary">
+        Save profile &amp; review report →
+      </button>
       <small>
-        Only held in this tab. Refresh restores the sample demo. Check
+        This edits the current tab. Cloud saving is separate in Account. Check
         ingredients for allergies.
       </small>
     </form>
@@ -107,10 +133,11 @@ export function Profile() {
 
 export function Report() {
   const {
-    load,
+    importer,
     draft,
     busy,
     numbers,
+    confirmed,
     confirm,
     message,
     options,
@@ -124,45 +151,16 @@ export function Report() {
     setOptions((o) => ({ ...o, ranges: next }));
     draft(numbers);
   }
-  const [over, setOver] = useState(false);
+  const { review } = importer;
   return (
     <div className="stack">
       <section className="card stack">
-        <label
-          className={over ? "drop over" : "drop"}
-          onDragOver={(e) => {
-            e.preventDefault();
-            setOver(true);
-          }}
-          onDragLeave={() => setOver(false)}
-          onDrop={(e) => {
-            e.preventDefault();
-            setOver(false);
-            if (e.dataTransfer.files.length) load(e.dataTransfer.files[0]);
-          }}
-        >
-          <Icon name="upload" size={32} />
-          Drop a report or tap to upload
-          <input
-            type="file"
-            accept="image/*,application/pdf,.csv"
-            disabled={busy}
-            onChange={(e) => {
-              if (e.target.files.length) load(e.target.files[0]);
-              e.target.value = "";
-            }}
-          />
-          <br />
-          <small>CSV · Local import | Photo or PDF · Simulation</small>
-        </label>
+        <ReportInput importer={importer} />
         <div className="row">
-          <button disabled={busy} onClick={() => load()}>
+          <button disabled={busy} onClick={() => importer.demo()}>
             Load sample report
           </button>
-          <small>
-            Photos and PDFs load fictional values. CSV imports six results on
-            this device.
-          </small>
+          <small>Only demo buttons insert fictional values.</small>
         </div>
         <div className="row">
           <a
@@ -173,13 +171,13 @@ export function Report() {
           </a>
           <button
             disabled={busy}
-            onClick={() => draft([14, 32, 420, 88, 91, 2.2], true)}
+            onClick={() => importer.demo([14, 32, 420, 88, 91, 2.2])}
           >
             In-range demo
           </button>
           <button
             disabled={busy}
-            onClick={() => draft([7, 16, 380, 195, 215, 2.5], true)}
+            onClick={() => importer.demo([7, 16, 380, 195, 215, 2.5])}
           >
             Safety demo
           </button>
@@ -187,20 +185,26 @@ export function Report() {
         {message && <span role="status">{message}</span>}
       </section>
       <Warning />
-      {busy ? (
-        <div role="status" className="card">
-          <progress /> Reading sample…
-        </div>
-      ) : (
+      {!busy && (
         <form
-          className="card stack"
+          className={review ? "card stack reportReview" : "card stack"}
           autoComplete="off"
-          onSubmit={(e) => {
-            e.preventDefault();
-            confirm();
-          }}
+          onSubmit={(e) => e.preventDefault()}
         >
           <h2>Review values</h2>
+          {!confirmed && (
+            <small role="status">
+              Awaiting confirmation · Meals and movement are paused until you
+              confirm all six values.
+            </small>
+          )}
+          {review && (
+            <p className="note">
+              {review.source} · Compare each row with your report. Detected
+              ranges are for reference only. The editable ranges below start
+              with planner defaults.
+            </p>
+          )}
           <p>
             Check each value and unit. Example ranges vary by lab, age, sex and
             pregnancy. Low Hb alone does not establish iron deficiency.
@@ -216,42 +220,55 @@ export function Report() {
             </thead>
             <tbody>
               {labs.map(([name, unit, min, max], i) => (
-                <tr key={name}>
-                  <th scope="row">
-                    {name}
-                    <br />
-                    <small>{unit}</small>
-                  </th>
-                  <td>
-                    <input
-                      aria-label={name + " in " + unit}
-                      type="number"
-                      step="any"
-                      min="0"
-                      required
-                      value={numbers[i] ?? ""}
-                      onChange={(e) =>
-                        draft(
-                          numbers.map((v, j) =>
-                            j === i
-                              ? e.target.value === ""
-                                ? null
-                                : e.target.valueAsNumber
-                              : v,
-                          ),
-                        )
-                      }
+                <Fragment key={name}>
+                  <tr>
+                    <th scope="row">
+                      {name}
+                      <br />
+                      <small>{unit}</small>
+                    </th>
+                    <td>
+                      <input
+                        aria-label={name + " in " + unit}
+                        aria-describedby={review ? "evidence-" + i : undefined}
+                        type="number"
+                        step="any"
+                        min="0"
+                        required
+                        value={numbers[i] ?? ""}
+                        onChange={(e) =>
+                          draft(
+                            numbers.map((v, j) =>
+                              j === i
+                                ? e.target.value === ""
+                                  ? null
+                                  : e.target.valueAsNumber
+                                : v,
+                            ),
+                          )
+                        }
+                      />
+                    </td>
+                    <td>
+                      {ranges[i][0]}
+                      {["LDL", "Fasting glucose"].includes(name)
+                        ? " to <"
+                        : "–"}
+                      {ranges[i][1]}
+                    </td>
+                    <td>
+                      <Chip name={name} />
+                    </td>
+                  </tr>
+                  {review && (
+                    <Evidence
+                      index={i}
+                      field={review.fields[i]}
+                      current={numbers[i]}
+                      unit={unit}
                     />
-                  </td>
-                  <td>
-                    {ranges[i][0]}
-                    {["LDL", "Fasting glucose"].includes(name) ? " to <" : "–"}
-                    {ranges[i][1]}
-                  </td>
-                  <td>
-                    <Chip name={name} />
-                  </td>
-                </tr>
+                  )}
+                </Fragment>
               ))}
             </tbody>
           </table>
@@ -296,7 +313,12 @@ export function Report() {
           {!results.complete && (
             <p>Fill all values and check each minimum is below its maximum.</p>
           )}
-          <button disabled={!results.complete} className="primary">
+          <button
+            type="button"
+            onClick={confirm}
+            disabled={!results.complete}
+            className="primary"
+          >
             Confirm values →
           </button>
         </form>

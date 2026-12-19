@@ -2,6 +2,22 @@ AWSTemplateFormatVersion: '2010-09-09'
 Transform: AWS::Serverless-2016-10-31
 Description: Mausam Thali winter demo
 Parameters:
+  EnableAccounts:
+    Type: String
+    Default: 'false'
+    AllowedValues: ['true','false']
+  LoginPrefix:
+    Type: String
+    Default: ''
+    AllowedPattern: '^$|^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$'
+  CallbackUrl:
+    Type: String
+    Default: http://localhost:5173/
+    AllowedPattern: '^(https://[^?# ]+|http://localhost(:[0-9]+)?/[^?# ]*)$'
+  LogoutUrl:
+    Type: String
+    Default: http://localhost:5173/
+    AllowedPattern: '^(https://[^?# ]+|http://localhost(:[0-9]+)?/[^?# ]*)$'
   ApiSecretName:
     Type: String
     Default: mausam-thali/api-keys
@@ -9,11 +25,208 @@ Parameters:
   ModelId:
     Type: String
     Default: ''
-    AllowedValues: ['', 'amazon.nova-lite-v1:0']
+    AllowedPattern: '[A-Za-z0-9.:-]{0,160}'
+  BedrockRegion:
+    Type: String
+    Default: ap-south-1
+    AllowedPattern: '[a-z0-9-]+'
+  InferenceProfileId:
+    Type: String
+    Default: ''
+    AllowedPattern: '[A-Za-z0-9.:-]{0,160}'
+  ProfileModelArns:
+    Type: CommaDelimitedList
+    Default: ''
+    AllowedPattern: '^$|^arn:aws:bedrock:[a-z0-9-]+::foundation-model/[A-Za-z0-9.:-]+$'
+  AssistantIssuer:
+    Type: String
+    Default: ''
+    AllowedPattern: '^$|^https://[^ ]+$'
+  AssistantAudience:
+    Type: String
+    Default: ''
   WebOrigin:
     Type: String
     Default: http://localhost:5173
+  EnableCloudReports:
+    Type: String
+    AllowedValues: ['true', 'false']
+    Default: 'false'
+  ReportIssuer:
+    Type: String
+    Default: ''
+    AllowedPattern: '^$|^https://[^ ]+$'
+  ReportAudience:
+    Type: String
+    Default: ''
+Conditions:
+  UseCognito: !And
+    - !Equals [!Ref EnableAccounts, 'true']
+    - !Not [!Equals [!Ref LoginPrefix, '']]
+    - !Not [!Equals [!Ref WebOrigin, '*']]
+  UseProfile: !Not [!Equals [!Ref InferenceProfileId, '']]
+  DirectModel: !And
+    - !Not [!Condition UseProfile]
+    - !Not [!Equals [!Ref ModelId, '']]
+  AccountEnabled: !And
+    - !Not [!Equals [!Ref AssistantIssuer, '']]
+    - !Not [!Equals [!Ref AssistantAudience, '']]
+  ReportsConfigured: !And
+    - !Equals [!Ref EnableCloudReports, 'true']
+    - !Or
+      - !Condition UseCognito
+      - !And
+        - !Not [!Equals [!Ref ReportIssuer, '']]
+        - !Not [!Equals [!Ref ReportAudience, '']]
+    - !Not [!Equals [!Ref WebOrigin, '*']]
 Resources:
+  UserPool:
+    Type: AWS::Cognito::UserPool
+    Condition: UseCognito
+    Properties:
+      UsernameAttributes: [email]
+      UsernameConfiguration: {CaseSensitive: false}
+      AutoVerifiedAttributes: [email]
+      VerificationMessageTemplate: {DefaultEmailOption: CONFIRM_WITH_CODE}
+      AccountRecoverySetting:
+        RecoveryMechanisms: [{Name: verified_email, Priority: 1}]
+      Policies:
+        PasswordPolicy: {MinimumLength: 12, RequireLowercase: true, RequireUppercase: true, RequireNumbers: true, RequireSymbols: true}
+  LoginDomain:
+    Type: AWS::Cognito::UserPoolDomain
+    Condition: UseCognito
+    Properties:
+      Domain: !Ref LoginPrefix
+      UserPoolId: !Ref UserPool
+  BrowserClient:
+    Type: AWS::Cognito::UserPoolClient
+    Condition: UseCognito
+    Properties:
+      UserPoolId: !Ref UserPool
+      GenerateSecret: false
+      AllowedOAuthFlowsUserPoolClient: true
+      AllowedOAuthFlows: [code]
+      AllowedOAuthScopes: [openid, email]
+      SupportedIdentityProviders: [COGNITO]
+      CallbackURLs: [!Ref CallbackUrl]
+      LogoutURLs: [!Ref LogoutUrl]
+      EnableTokenRevocation: true
+      PreventUserExistenceErrors: ENABLED
+      ExplicitAuthFlows: [ALLOW_REFRESH_TOKEN_AUTH]
+      AccessTokenValidity: 30
+      IdTokenValidity: 30
+      RefreshTokenValidity: 1
+      TokenValidityUnits: {AccessToken: minutes, IdToken: minutes, RefreshToken: days}
+  AccountData:
+    Type: AWS::DynamoDB::Table
+    Condition: UseCognito
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      SSESpecification: {SSEEnabled: true}
+      AttributeDefinitions:
+        - {AttributeName: id, AttributeType: S}
+        - {AttributeName: sort, AttributeType: S}
+      KeySchema:
+        - {AttributeName: id, KeyType: HASH}
+        - {AttributeName: sort, KeyType: RANGE}
+      TimeToLiveSpecification: {AttributeName: expiresAt, Enabled: true}
+  AccountService:
+    Type: AWS::Serverless::Function
+    Condition: UseCognito
+    Properties:
+      CodeUri: api/
+      Handler: account.handler
+      Runtime: nodejs24.x
+      Timeout: 25
+      MemorySize: 256
+      Environment:
+        Variables:
+          ACCOUNT_TABLE: !Ref AccountData
+          ACCOUNT_CLIENT: !Ref BrowserClient
+          ACCOUNT_ISSUER: !Sub 'https://cognito-idp.${AWS::Region}.${AWS::URLSuffix}/${UserPool}'
+          REPORT_BUCKET: !If [ReportsConfigured, !Ref ReportBucket, '']
+          REPORT_TABLE: !If [ReportsConfigured, !Ref ReportJobs, '']
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: ['dynamodb:GetItem','dynamodb:Query','dynamodb:PutItem','dynamodb:DeleteItem','dynamodb:ConditionCheckItem']
+              Resource: !GetAtt AccountData.Arn
+            - !If
+              - ReportsConfigured
+              - Effect: Allow
+                Action: dynamodb:DeleteItem
+                Resource: !GetAtt ReportJobs.Arn
+              - !Ref AWS::NoValue
+            - !If
+              - ReportsConfigured
+              - Effect: Allow
+                Action: s3:PutObject
+                Resource: !Sub '${ReportBucket.Arn}/uploads/*'
+              - !Ref AWS::NoValue
+      Events:
+        GETprofile:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Method: GET
+            Path: '/profile'
+            Auth: {Authorizer: AssistantJWT, AuthorizationScopes: [openid]}
+        PUTprofile:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Method: PUT
+            Path: '/profile'
+            Auth: {Authorizer: AssistantJWT, AuthorizationScopes: [openid]}
+        DELETEprofile:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Method: DELETE
+            Path: '/profile'
+            Auth: {Authorizer: AssistantJWT, AuthorizationScopes: [openid]}
+        GEThistory:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Method: GET
+            Path: '/history'
+            Auth: {Authorizer: AssistantJWT, AuthorizationScopes: [openid]}
+        POSThistory:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Method: POST
+            Path: '/history'
+            Auth: {Authorizer: AssistantJWT, AuthorizationScopes: [openid]}
+        DELETEhistory:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Method: DELETE
+            Path: '/history/{id}'
+            Auth: {Authorizer: AssistantJWT, AuthorizationScopes: [openid]}
+        GETconsent:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Method: GET
+            Path: '/consent'
+            Auth: {Authorizer: AssistantJWT, AuthorizationScopes: [openid]}
+        PUTconsent:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Method: PUT
+            Path: '/consent'
+            Auth: {Authorizer: AssistantJWT, AuthorizationScopes: [openid]}
+        DELETEaccount:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Method: DELETE
+            Path: '/account/data'
+            Auth: {Authorizer: AssistantJWT, AuthorizationScopes: [openid]}
   DemoData:
     Type: AWS::DynamoDB::Table
     Properties:
@@ -44,10 +257,17 @@ Resources:
     Type: AWS::Serverless::HttpApi
     Properties:
       StageName: '$default'
+      Auth:
+        Authorizers:
+          AssistantJWT:
+            IdentitySource: '$request.header.Authorization'
+            JwtConfiguration:
+              issuer: !If [UseCognito, !Sub 'https://cognito-idp.${AWS::Region}.${AWS::URLSuffix}/${UserPool}', !If [AccountEnabled, !Ref AssistantIssuer, 'https://disabled.invalid']]
+              audience: [!If [UseCognito, !Ref BrowserClient, !If [AccountEnabled, !Ref AssistantAudience, disabled]]]
       CorsConfiguration:
         AllowOrigins: [!Ref WebOrigin]
-        AllowHeaders: [authorization, content-type]
-        AllowMethods: [GET, POST, OPTIONS]
+        AllowHeaders: [authorization, content-type, x-session-id]
+        AllowMethods: [GET, POST, PUT, DELETE, OPTIONS]
       DefaultRouteSettings:
         ThrottlingBurstLimit: 10
         ThrottlingRateLimit: 5
@@ -89,7 +309,13 @@ Resources:
       MemorySize: 256
       Environment:
         Variables:
+          ACCOUNT_TABLE: !If [UseCognito, !Ref AccountData, '']
+          ACCOUNT_CLIENT: !If [UseCognito, !Ref BrowserClient, '']
+          ACCOUNT_ISSUER: !If [UseCognito, !Sub 'https://cognito-idp.${AWS::Region}.${AWS::URLSuffix}/${UserPool}', '']
           APP_TABLE: !Ref DemoData
+          ASSISTANT_ISSUER: !If [AccountEnabled, !Ref AssistantIssuer, '']
+          BEDROCK_REGION: !Ref BedrockRegion
+          INFERENCE_PROFILE_ID: !Ref InferenceProfileId
           MODEL_ID: !Ref ModelId
           SECRET_ID: !Ref ApiSecretName
       Policies:
@@ -101,8 +327,50 @@ Resources:
               Action: secretsmanager:GetSecretValue
               Resource: !Sub 'arn:${AWS::Partition}:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:${ApiSecretName}-??????'
             - Effect: Allow
-              Action: bedrock:InvokeModel
-              Resource: !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}::foundation-model/amazon.nova-lite-v1:0'
+              Action: ['dynamodb:BatchWriteItem','dynamodb:UpdateItem']
+              Resource: !GetAtt DemoData.Arn
+              Condition:
+                ForAllValues:StringLike:
+                  dynamodb:LeadingKeys: ['audit#*']
+            - !If
+              - UseCognito
+              - Effect: Allow
+                Action: ['dynamodb:GetItem','dynamodb:ConditionCheckItem']
+                Resource: !GetAtt AccountData.Arn
+                Condition:
+                  ForAllValues:StringLike:
+                    dynamodb:LeadingKeys: ['consent#*']
+              - !Ref AWS::NoValue
+            - !If
+              - UseCognito
+              - Effect: Allow
+                Action: ['dynamodb:Query','dynamodb:PutItem','dynamodb:DeleteItem']
+                Resource: !GetAtt AccountData.Arn
+                Condition:
+                  ForAllValues:StringLike:
+                    dynamodb:LeadingKeys: ['audit#*']
+              - !Ref AWS::NoValue
+            - !If
+              - DirectModel
+              - Effect: Allow
+                Action: bedrock:InvokeModel
+                Resource: !Sub 'arn:${AWS::Partition}:bedrock:${BedrockRegion}::foundation-model/${ModelId}'
+              - !Ref AWS::NoValue
+            - !If
+              - UseProfile
+              - Effect: Allow
+                Action: bedrock:InvokeModel
+                Resource: !Sub 'arn:${AWS::Partition}:bedrock:${BedrockRegion}:${AWS::AccountId}:inference-profile/${InferenceProfileId}'
+              - !Ref AWS::NoValue
+            - !If
+              - UseProfile
+              - Effect: Allow
+                Action: bedrock:InvokeModel
+                Resource: !Ref ProfileModelArns
+                Condition:
+                  ArnEquals:
+                    bedrock:InferenceProfileArn: !Sub 'arn:${AWS::Partition}:bedrock:${BedrockRegion}:${AWS::AccountId}:inference-profile/${InferenceProfileId}'
+              - !Ref AWS::NoValue
       Events:
         Plan:
           Type: HttpApi
@@ -113,6 +381,36 @@ Resources:
         Safety:
           Type: HttpApi
           Properties: {ApiId: !Ref Api, Method: GET, Path: /safety-log}
+        DeleteSafety:
+          Type: HttpApi
+          Properties: {ApiId: !Ref Api, Method: DELETE, Path: /safety-log}
+        AccountAgent:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Method: POST
+            Path: /account/agent
+            Auth:
+              Authorizer: AssistantJWT
+              AuthorizationScopes: [!If [UseCognito, openid, 'assistant:use']]
+        AccountSafety:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Method: GET
+            Path: /account/safety-log
+            Auth:
+              Authorizer: AssistantJWT
+              AuthorizationScopes: [!If [UseCognito, openid, 'assistant:use']]
+        AccountDeleteSafety:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Method: DELETE
+            Path: /account/safety-log
+            Auth:
+              Authorizer: AssistantJWT
+              AuthorizationScopes: [!If [UseCognito, openid, 'assistant:use']]
         Recipes:
           Type: HttpApi
           Properties: {ApiId: !Ref Api, Method: GET, Path: /recipes}
@@ -128,6 +426,155 @@ Resources:
         Refresh:
           Type: Schedule
           Properties: {Schedule: 'rate(1 day)', Enabled: true}
+  ReportApi:
+    Type: AWS::Serverless::HttpApi
+    Condition: ReportsConfigured
+    Properties:
+      StageName: '$default'
+      CorsConfiguration:
+        AllowOrigins: [!Ref WebOrigin]
+        AllowHeaders: [authorization, content-type]
+        AllowMethods: [GET, POST, DELETE, OPTIONS]
+      DefaultRouteSettings:
+        ThrottlingBurstLimit: 4
+        ThrottlingRateLimit: 2
+      Auth:
+        DefaultAuthorizer: ReportJWT
+        Authorizers:
+          ReportJWT:
+            IdentitySource: '$request.header.Authorization'
+            JwtConfiguration:
+              issuer: !If [UseCognito, !Sub 'https://cognito-idp.${AWS::Region}.${AWS::URLSuffix}/${UserPool}', !Ref ReportIssuer]
+              audience: [!If [UseCognito, !Ref BrowserClient, !Ref ReportAudience]]
+            AuthorizationScopes: [!If [UseCognito, openid, 'reports:process']]
+  ReportBucket:
+    Type: AWS::S3::Bucket
+    Condition: ReportsConfigured
+    Properties:
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault: {SSEAlgorithm: AES256}
+      CorsConfiguration:
+        CorsRules:
+          - AllowedOrigins: [!Ref WebOrigin]
+            AllowedMethods: [PUT]
+            AllowedHeaders: [content-type, if-none-match, x-amz-checksum-sha256]
+      LifecycleConfiguration:
+        Rules:
+          - Id: RemoveUploads
+            Status: Enabled
+            Prefix: uploads/
+            ExpirationInDays: 1
+  ReportBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Condition: ReportsConfigured
+    Properties:
+      Bucket: !Ref ReportBucket
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Deny
+            Principal: '*'
+            Action: 's3:*'
+            Resource:
+              - !GetAtt ReportBucket.Arn
+              - !Sub '${ReportBucket.Arn}/*'
+            Condition:
+              Bool: {'aws:SecureTransport': 'false'}
+  ReportJobs:
+    Type: AWS::DynamoDB::Table
+    Condition: ReportsConfigured
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - {AttributeName: id, AttributeType: S}
+      KeySchema:
+        - {AttributeName: id, KeyType: HASH}
+      TimeToLiveSpecification:
+        AttributeName: expiresAt
+        Enabled: true
+  ReportProcessor:
+    Type: AWS::Serverless::Function
+    Condition: ReportsConfigured
+    Properties:
+      CodeUri: reports/
+      Handler: index.handler
+      Runtime: nodejs24.x
+      MemorySize: 768
+      Timeout: 28
+      Environment:
+        Variables:
+          ACCOUNT_TABLE: !If [UseCognito, !Ref AccountData, '']
+          ACCOUNT_CLIENT: !If [UseCognito, !Ref BrowserClient, '']
+          ACCOUNT_ISSUER: !If [UseCognito, !Sub 'https://cognito-idp.${AWS::Region}.${AWS::URLSuffix}/${UserPool}', '']
+          REPORTS_ENABLED: 'true'
+          REPORT_BUCKET: !Ref ReportBucket
+          REPORT_TABLE: !Ref ReportJobs
+      Policies:
+        - Statement:
+            - !If
+              - UseCognito
+              - Effect: Allow
+                Action: ['dynamodb:GetItem','dynamodb:ConditionCheckItem']
+                Resource: !GetAtt AccountData.Arn
+                Condition:
+                  ForAllValues:StringLike:
+                    dynamodb:LeadingKeys: ['consent#*']
+              - !Ref AWS::NoValue
+            - !If
+              - UseCognito
+              - Effect: Allow
+                Action: ['dynamodb:PutItem','dynamodb:DeleteItem']
+                Resource: !GetAtt AccountData.Arn
+                Condition:
+                  ForAllValues:StringLike:
+                    dynamodb:LeadingKeys: ['report#*']
+              - !Ref AWS::NoValue
+            - Effect: Allow
+              Action: ['s3:GetObject','s3:PutObject']
+              Resource: !Sub '${ReportBucket.Arn}/uploads/*'
+            - Effect: Allow
+              Action: ['dynamodb:PutItem','dynamodb:GetItem','dynamodb:UpdateItem','dynamodb:DeleteItem']
+              Resource: !GetAtt ReportJobs.Arn
+            - Effect: Allow
+              Action: ['textract:StartDocumentTextDetection','textract:GetDocumentTextDetection']
+              Resource: '*'
+              Condition:
+                StringEquals:
+                  aws:RequestedRegion: !Ref AWS::Region
+      Events:
+        Consent:
+          Type: HttpApi
+          Properties: {ApiId: !Ref ReportApi, Method: POST, Path: /reports}
+        Start:
+          Type: HttpApi
+          Properties: {ApiId: !Ref ReportApi, Method: POST, Path: '/reports/{id}/start'}
+        Status:
+          Type: HttpApi
+          Properties: {ApiId: !Ref ReportApi, Method: GET, Path: '/reports/{id}'}
+        Delete:
+          Type: HttpApi
+          Properties: {ApiId: !Ref ReportApi, Method: DELETE, Path: '/reports/{id}'}
 Outputs:
+  AccountIssuer:
+    Condition: UseCognito
+    Value: !Sub 'https://cognito-idp.${AWS::Region}.${AWS::URLSuffix}/${UserPool}'
+  AccountClientId:
+    Condition: UseCognito
+    Value: !Ref BrowserClient
+  AccountDomain:
+    Condition: UseCognito
+    Value: !Sub 'https://${LoginPrefix}.auth.${AWS::Region}.amazoncognito.com'
+  ReportApiBase:
+    Condition: ReportsConfigured
+    Value: !Sub 'https://${ReportApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}'
   ApiBase:
     Value: !Sub 'https://${Api}.execute-api.${AWS::Region}.${AWS::URLSuffix}'

@@ -174,7 +174,15 @@ async function ui() {
     input.dispatchEvent(new w.Event("change", { bubbles: true }));
     await tick();
     check(/Six values imported/);
+    await go("Today");
+    assert(!$(".meal"), "CSV import needs confirmation");
+    await go("Report");
     await click(btn("Confirm values"));
+    assert.equal(all(".meal").length, 4);
+    await click(btn("Guest", "header"));
+    check(/Guest mode/);
+    assert(btn("Sign in / Sign up").disabled);
+    await click(btn("Continue as Guest"));
     assert.equal(all(".meal").length, 4);
     await click(btn("Delete my data", "footer"));
     await click(btn("Delete my data", "dialog"));
