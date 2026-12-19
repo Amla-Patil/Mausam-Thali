@@ -113,6 +113,15 @@ Resources:
         Safety:
           Type: HttpApi
           Properties: {ApiId: !Ref Api, Method: GET, Path: /safety-log}
+        Recipes:
+          Type: HttpApi
+          Properties: {ApiId: !Ref Api, Method: GET, Path: /recipes}
+        Recipe:
+          Type: HttpApi
+          Properties: {ApiId: !Ref Api, Method: GET, Path: '/recipes/{id}'}
+        Nutrition:
+          Type: HttpApi
+          Properties: {ApiId: !Ref Api, Method: GET, Path: /nutrition}
         Prices:
           Type: HttpApi
           Properties: {ApiId: !Ref Api, Method: GET, Path: /prices}

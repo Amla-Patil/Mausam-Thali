@@ -34,9 +34,11 @@ createServer(async (req, res) => {
       if (body.length > 64000) throw Error();
     }
     const { route } = await import("./api/index.js");
+    const url = new URL(req.url, "http://127.0.0.1");
     const response = await route(
       {
-        rawPath: req.url,
+        rawPath: url.pathname,
+        queryStringParameters: Object.fromEntries(url.searchParams),
         requestContext: { http: { method: req.method } },
         headers: req.headers,
         body,

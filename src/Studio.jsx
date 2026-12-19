@@ -59,6 +59,7 @@ export function Studio() {
   const {
     plan,
     options,
+    basePlan,
     setOptions,
     results,
     diff,
@@ -169,8 +170,10 @@ export function Studio() {
       });
       if (current.current !== plan) return;
       setCloud(
-        JSON.stringify(r.plan) === JSON.stringify(plan)
-          ? "API plan matches all seven days."
+        JSON.stringify(r.plan) === JSON.stringify(basePlan)
+          ? plan === basePlan
+            ? "API plan matches all seven days."
+            : "Base plan verified. Recipe swaps are local."
           : "Plan mismatch. Using local rules.",
       );
     } catch {

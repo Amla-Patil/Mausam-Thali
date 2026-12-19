@@ -1,3 +1,6 @@
+import { recipes } from "./recipes.js";
+import { nutrition } from "./nutrition.js";
+import { FoodError } from "./foodProvider.js";
 import { createHash, randomUUID } from "node:crypto";
 import { buildPlan, assess } from "./core/planner.js";
 import { tools, refusals, validateTool } from "./core/guard.js";
@@ -134,7 +137,7 @@ function valid({ confirmed, values, profile, days, swaps = {}, options = {} }) {
     assess(values, options.ranges).complete
   );
 }
-export async function route(event, store, model = converse) {
+export async function route(event, store, model = converse, io = {}) {
   const send = (statusCode, data) => ({
     statusCode,
     headers: {
@@ -146,6 +149,47 @@ export async function route(event, store, model = converse) {
   const bad = () => send(400, { error: "Invalid demo input" });
   const path = event.rawPath,
     method = event.requestContext?.http?.method;
+  if (
+    method === "GET" &&
+    (path === "/recipes" ||
+      path?.startsWith("/recipes/") ||
+      path === "/nutrition")
+  ) {
+    const q = event.queryStringParameters ?? {};
+    const id = /^\/recipes\/([1-9]\d{0,9})$/.exec(path)?.[1];
+    try {
+      if (path === "/nutrition") {
+        if (
+          Object.keys(q).length !== 1 ||
+          typeof q.food !== "string" ||
+          !Object.hasOwn(foods, q.food)
+        )
+          return bad();
+        return send(200, await nutrition(q.food, store, io));
+      }
+      if (
+        id
+          ? Object.keys(q).length
+          : path !== "/recipes" ||
+            Object.keys(q).some((k) => k !== "page") ||
+            !/^[1-5]$/.test(q.page ?? "1")
+      )
+        return bad();
+      return send(200, await recipes(id, Number(q.page ?? 1), io));
+    } catch (e) {
+      const status = e instanceof FoodError ? e.status : 502;
+      console.warn(
+        JSON.stringify({
+          event: path === "/nutrition" ? "nutrition" : "recipe",
+          status,
+        }),
+      );
+      return send(status, {
+        error:
+          status === 404 ? "No verified match" : "Food service unavailable",
+      });
+    }
+  }
   if (event.source === "aws.events" || (path === "/prices" && method === "GET"))
     return send(200, await getPrices(store, !!event.source));
   if (event.body?.length > 64000 || event.isBase64Encoded) return bad();

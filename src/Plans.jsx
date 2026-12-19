@@ -1,3 +1,4 @@
+import { Recipes } from "./Recipes";
 import { priceLabel } from "./services";
 import { Studio } from "./Studio";
 import snowArt from "./assets/snow.svg";
@@ -274,10 +275,17 @@ function Meals({ day = 0 }) {
               <summary>Ingredients · ≈ ₹{m.cost}</summary>
               <p>
                 {m.items
-                  .map((x) => (x === "Mushrooms" ? "UV-exposed mushrooms" : x))
+                  .map((x) =>
+                    !m.recipe && x === "Mushrooms" ? "UV-exposed mushrooms" : x,
+                  )
                   .join(" · ")}
               </p>
             </details>
+            <Recipes
+              key={day + "-" + i + "-" + m.name}
+              meal={m}
+              slot={day + "-" + i}
+            />
             {m.ruleId.startsWith("festival.") ? (
               <small>Change in Plan studio</small>
             ) : (
@@ -286,7 +294,8 @@ function Meals({ day = 0 }) {
                 aria-label={"Swap " + m.key}
                 onClick={() => swap(day, i)}
               >
-                ↻ Swap <span>{1 + (m.swap || 0)}/3</span>
+                ↻ Swap{" "}
+                {m.recipe ? "to planner" : <span>{1 + (m.swap || 0)}/3</span>}
               </button>
             )}
           </div>

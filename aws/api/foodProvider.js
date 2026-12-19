@@ -1,0 +1,59 @@
+import { getSecrets } from "./secrets.js";
+
+export class FoodError extends Error {
+  constructor(status) {
+    super("Food service unavailable");
+    this.status = status;
+  }
+}
+export function requireData(ok) {
+  if (!ok) throw new FoodError(502);
+}
+const pending = new Map();
+export function once(id, work) {
+  if (!pending.has(id))
+    pending.set(
+      id,
+      Promise.resolve()
+        .then(work)
+        .finally(() => pending.delete(id)),
+    );
+  return pending.get(id);
+}
+export async function providerJson(
+  url,
+  { request = fetch, secrets = getSecrets },
+  signal,
+) {
+  const usda = url.hostname === "api.nal.usda.gov";
+  const field = usda ? "USDA_API_KEY" : "FOODOSCOPE_API_KEY";
+  let key;
+  try {
+    key = (await secrets(field))[field];
+  } catch {
+    throw new FoodError(503);
+  }
+  if (typeof key !== "string" || !key.trim()) throw new FoodError(503);
+  try {
+    const headers = usda
+      ? { "X-Api-Key": key }
+      : { Authorization: "Bearer " + key };
+    const res = await request(url, { headers, redirect: "error", signal });
+    if (!res.ok)
+      throw new FoodError(
+        res.status === 429 ? 429 : res.status === 404 ? 404 : 502,
+      );
+    const data = await res.json();
+    requireData(
+      data && typeof data === "object" && !JSON.stringify(data).includes(key),
+    );
+    return data;
+  } catch (e) {
+    if (e instanceof FoodError) throw e;
+    throw new FoodError(
+      signal.aborted || ["AbortError", "TimeoutError"].includes(e?.name)
+        ? 504
+        : 502,
+    );
+  }
+}

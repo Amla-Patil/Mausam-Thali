@@ -14,7 +14,7 @@ function shoppingCart(plan, quantities = {}) {
       m.items.forEach((name, i) => {
         const entry = cart.get(name) || { name, grams: 0, cost: 0 };
         if (m.rates) rates.set(name, m.rates[i]);
-        entry.grams += gramsFor(name);
+        entry.grams += m.weights?.[i] ?? gramsFor(name);
         entry.cost +=
           m.costs?.[i] ??
           Math.ceil((foods[name].price * gramsFor(name)) / 1000);

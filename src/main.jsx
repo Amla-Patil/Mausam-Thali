@@ -1,3 +1,6 @@
+import { evaluateHealth } from "./healthSafety";
+import { createBrowser } from "./Recipes";
+import { applyRecipes } from "./recipePlan";
 import { priceOptions } from "./services.js";
 import { Studio, useStudio } from "./Studio";
 import { atHour, puneClock } from "./conditions";
@@ -114,8 +117,15 @@ function App({ fresh, onReset }) {
     changeScenario(value);
     changeCold(false);
   }
+  const [readFood] = useState(() => createBrowser());
+  const [picks, setPicks] = useState({});
+  function chooseRecipe(slot, recipe) {
+    setPicks((prev) => ({ ...prev, [slot]: recipe }));
+    setChecked(new Set());
+  }
   function swap(day, slot) {
     const id = day + "-" + slot;
+    chooseRecipe(id, null);
     setSwaps((prev) => ({
       ...prev,
       [id]: ((plan[day].meals[slot].swap || 0) + 1) % 3,
@@ -196,10 +206,22 @@ function App({ fresh, onReset }) {
     smog || cold || scenario !== "forecast" || preview !== null
       ? "Simulation"
       : feed.source;
-  const plan = useMemo(() => {
+  const basePlan = useMemo(() => {
     if (!confirmed || busy) return [];
     return buildPlan(profile, numbers, days, swaps, options);
   }, [confirmed, busy, profile, numbers, days, swaps, options]);
+  const plan = useMemo(
+    () =>
+      applyRecipes(
+        basePlan,
+        picks,
+        profile.diet,
+        options,
+        results,
+        profile.health,
+      ),
+    [basePlan, picks, profile.diet, options, results, profile.health],
+  );
   const studio = useStudio(plan);
   useEffect(() => {
     document.documentElement.classList.toggle("dark", dark);
@@ -214,6 +236,7 @@ function App({ fresh, onReset }) {
     setMessage(note);
     setChecked(new Set());
     setSwaps({});
+    setPicks({});
     setDay(0);
   }
   async function load(file) {
@@ -256,6 +279,10 @@ function App({ fresh, onReset }) {
   const seasons = useSeasons(days[0], time);
   const api = {
     ...studio,
+    safety: evaluateHealth(profile.health, profile.diet, options.exclude),
+    readFood,
+    chooseRecipe,
+    basePlan,
     options,
     setOptions,
     scenario,
@@ -276,6 +303,7 @@ function App({ fresh, onReset }) {
       setProfile(p);
       setChecked(new Set());
       setSwaps({});
+      setPicks({});
       setPage("Report");
     },
     numbers,
