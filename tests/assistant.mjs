@@ -136,7 +136,7 @@ async function call(
       rawPath: (account ? "/account" : "") + (body ? "/agent" : "/safety-log"),
       headers: { authorization: "Bearer " + id, "x-session-id": id },
       requestContext: { http: { method }, authorizer: { jwt } },
-      body: JSON.stringify(body),
+      body: body == null ? undefined : JSON.stringify(body),
     },
     store,
     model,

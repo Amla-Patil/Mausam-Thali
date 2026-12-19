@@ -10,24 +10,22 @@ import { labs } from "../data.js";
 
 // The portable build embeds these public runtimes as inert base64. Decode only on demand.
 const urls = new Map();
+function decode(inline) {
+  return Uint8Array.fromBase64
+    ? Uint8Array.fromBase64(inline.textContent)
+    : Uint8Array.from(atob(inline.textContent), (x) => x.charCodeAt(0));
+}
 function asset(name) {
   const inline = document.getElementById("report-" + name);
   if (!inline) return new URL("./report-assets/" + name, document.baseURI).href;
   if (!urls.has(name)) {
-    const bytes = Uint8Array.from(atob(inline.textContent), (x) =>
-      x.charCodeAt(0),
-    );
+    // A file: worker cannot fetch a blob created by the parent document.
+    if (name === "core.js")
+      return "data:text/javascript;base64," + inline.textContent + "#" + name;
+    const parts = [decode(inline)];
     urls.set(
       name,
-      URL.createObjectURL(
-        new Blob([bytes], {
-          type: name.endsWith(".bin")
-            ? "application/octet-stream"
-            : "text/javascript",
-        }),
-      ) +
-        "#" +
-        name,
+      URL.createObjectURL(new Blob(parts, { type: "text/javascript" })),
     );
   }
   return urls.get(name);
@@ -41,7 +39,8 @@ async function tesseract(signal, progress) {
       script.onerror = () => reject(Error());
       document.head.append(script);
     });
-  // Tesseract appends the language filename. A fragment keeps the request on the exact bundled asset.
+  // Tesseract appends /eng.traineddata.gz. A fragment preserves the exact asset URL.
+  const language = document.getElementById("report-english.bin");
   signal.throwIfAborted();
   let failed;
   const startupError = new Promise((_, reject) => {
@@ -50,10 +49,13 @@ async function tesseract(signal, progress) {
   const worker = await Promise.race([
     startupError,
     window.Tesseract.createWorker("eng", 1, {
-      langPath: asset("english.bin") + "#eng",
+      corePath: asset("core.js"),
+      langPath:
+        (language
+          ? "data:application/octet-stream;base64," + language.textContent
+          : asset("english.bin")) + "#eng",
       workerPath: asset("worker.js"),
       workerBlobURL: false,
-      corePath: asset("core.js"),
       cacheMethod: "none",
       errorHandler: failed,
       logger: (m) => {
@@ -149,7 +151,11 @@ export async function readDocument(file, { mode, signal, stage, cloud }) {
       signal.throwIfAborted();
       const path = asset("pdf.worker.mjs");
       lib.GlobalWorkerOptions.workerSrc = path;
-      port = new Worker(path, { type: "module" });
+      port = new Worker(path, {
+        type: document.getElementById("report-pdf.worker.mjs")
+          ? "classic"
+          : "module",
+      });
       const worker = lib.PDFWorker.create({ port, verbosity: 0 });
       job = lib.getDocument({
         worker,
