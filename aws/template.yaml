@@ -2,10 +2,10 @@ AWSTemplateFormatVersion: '2010-09-09'
 Transform: AWS::Serverless-2016-10-31
 Description: Mausam Thali winter demo
 Parameters:
-  MandiKey:
+  ApiSecretName:
     Type: String
-    NoEcho: true
-    Default: ''
+    Default: mausam-thali/api-keys
+    AllowedPattern: '[A-Za-z0-9_/.+=@-]+'
   ModelId:
     Type: String
     Default: ''
@@ -91,12 +91,15 @@ Resources:
         Variables:
           APP_TABLE: !Ref DemoData
           MODEL_ID: !Ref ModelId
-          MANDI_KEY: !Ref MandiKey
+          SECRET_ID: !Ref ApiSecretName
       Policies:
         - Statement:
             - Effect: Allow
               Action: ['dynamodb:GetItem','dynamodb:PutItem','dynamodb:Query']
               Resource: !GetAtt DemoData.Arn
+            - Effect: Allow
+              Action: secretsmanager:GetSecretValue
+              Resource: !Sub 'arn:${AWS::Partition}:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:${ApiSecretName}-??????'
             - Effect: Allow
               Action: bedrock:InvokeModel
               Resource: !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}::foundation-model/amazon.nova-lite-v1:0'

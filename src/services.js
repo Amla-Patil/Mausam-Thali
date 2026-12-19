@@ -221,3 +221,43 @@ export {
   parseReportCSV,
   findDoctors,
 };
+
+export function priceOptions(data, now = Date.now()) {
+  const { prices, status, source, expiresAt } = data;
+  if (!(Date.parse(expiresAt) > now)) throw Error("Expired snapshot");
+  if (status === "estimate") return { prices: {}, priceStatus: status };
+  if (
+    source !== "Agmarknet" ||
+    !["live", "cached"].includes(status) ||
+    !Object.keys(prices).length ||
+    !Object.values(prices).every((p) => {
+      const age = now - Date.parse(p.date + "T00:00:00+05:30");
+      return (
+        Number.isFinite(p.rate) &&
+        p.rate > 0 &&
+        p.rate < 10000 &&
+        age >= 0 &&
+        age < 72 * 3600000 &&
+        Number.isInteger(p.marketCount) &&
+        p.marketCount > 0
+      );
+    })
+  )
+    throw Error("Invalid snapshot");
+  return { prices, priceStatus: status };
+}
+
+export function priceLabel(quote, status) {
+  if (!quote) return "Catalogue estimate";
+  return (
+    (status === "cached" ? "Cached" : "Live") +
+    " Agmarknet wholesale · ₹" +
+    quote.rate +
+    "/kg · " +
+    quote.date +
+    " · " +
+    quote.marketCount +
+    (quote.marketCount === 1 ? " market" : " markets") +
+    (quote.unitAssumed ? " · assumes ₹/quintal" : "")
+  );
+}

@@ -1,3 +1,4 @@
+import { priceOptions } from "./services.js";
 import { Studio, useStudio } from "./Studio";
 import { atHour, puneClock } from "./conditions";
 import { dateAt } from "../aws/weather/provider.mjs";
@@ -156,22 +157,36 @@ function App({ fresh, onReset }) {
   useEffect(() => {
     if (!API_BASE) return;
     const c = new AbortController();
-    fetch(API_BASE.replace(/\/$/, "") + "/prices", { signal: c.signal })
-      .then((r) => r.json())
-      .then(({ prices }) => {
-        if (
-          prices &&
-          Object.values(prices).every(
-            (x) =>
-              Number.isFinite(x.rate) &&
-              x.rate > 0 &&
-              typeof x.date === "string",
-          )
-        )
-          setOptions((o) => ({ ...o, prices }));
-      })
-      .catch(() => {});
-    return () => c.abort();
+    let timer;
+    async function refresh() {
+      let delay = 300000;
+      let next = { prices: {}, priceStatus: "estimate" };
+      try {
+        const response = await fetch(API_BASE.replace(/\/$/, "") + "/prices", {
+          signal: AbortSignal.any([c.signal, AbortSignal.timeout(13000)]),
+        });
+        if (!response.ok) throw Error();
+        const data = await response.json();
+        next = priceOptions(data);
+        delay = Math.max(
+          1000,
+          Math.min(21600000, Date.parse(data.expiresAt) - Date.now()),
+        );
+      } catch {
+        if (c.signal.aborted) return;
+        console.warn(
+          JSON.stringify({ event: "mandi", stage: "frontend_fallback" }),
+        );
+      }
+      if (c.signal.aborted) return;
+      setOptions((o) => ({ ...o, ...next }));
+      timer = setTimeout(refresh, delay);
+    }
+    refresh();
+    return () => {
+      clearTimeout(timer);
+      c.abort();
+    };
   }, []);
   const results = useMemo(
     () => assess(numbers, options.ranges),

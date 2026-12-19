@@ -6,7 +6,10 @@ const cache = {
   put: (item) => entries.set(item.id, item),
 };
 const store = {
-  read: (id) => entries.get(id)?.data,
+  read: (id) => {
+    const item = entries.get(id);
+    return item?.expires > Date.now() ? item.data : null;
+  },
   write: (id, data, ttl, sort = "") =>
     entries.set(id + sort, { data, expires: Date.now() + ttl * 1000 }),
   list: (id) =>

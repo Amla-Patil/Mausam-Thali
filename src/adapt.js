@@ -63,6 +63,7 @@ export function adapt(
     return {
       ...m,
       items,
+      rates: items.map((n) => prices[n]?.rate ?? foods[n].price),
       costs,
       cost: costs.reduce((a, b) => a + b, 0),
       ruleId: m.ruleId || "menu." + m.mode,

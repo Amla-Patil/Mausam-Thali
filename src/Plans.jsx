@@ -1,3 +1,4 @@
+import { priceLabel } from "./services";
 import { Studio } from "./Studio";
 import snowArt from "./assets/snow.svg";
 import rainArt from "./assets/rain.svg";
@@ -459,10 +460,10 @@ function Shopping() {
       </div>
       <small>
         English / Hindi / Marathi · 7 days · Rough quantities and Pune prices
-        for one. Excludes oil and spices. Estimates from demo catalogue · 18 Dec
-        2026.{" "}
-        {Object.keys(prices).length > 0 &&
-          "Agmarknet wholesale where marked. Retail may be higher."}
+        for one. Excludes oil and spices.{" "}
+        {Object.keys(prices).length
+          ? "Agmarknet rates are Pune wholesale medians by market date. Retail may be higher. Other items use catalogue estimates."
+          : "Catalogue estimates only."}
       </small>
       <div className="budget" aria-live="polite">
         <div className="row">
@@ -507,9 +508,7 @@ function Shopping() {
                   </span>
                   <small>
                     {grams} g · ₹{cost} <br />
-                    {prices[name]
-                      ? "Agmarknet " + prices[name].date
-                      : "Estimate"}
+                    {priceLabel(prices[name], options.priceStatus)}
                   </small>
                 </label>
                 <div className="qty">
