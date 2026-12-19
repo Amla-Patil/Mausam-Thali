@@ -1,0 +1,64 @@
+.account,
+.account .card,
+.trendGrid {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.account label {
+  display: block;
+  line-height: 1.55;
+}
+.account input[type="checkbox"] {
+  width: 1.2rem;
+  height: 1.2rem;
+  vertical-align: middle;
+  accent-color: var(--green);
+}
+.account button,
+.accountLink {
+  min-height: 44px;
+}
+.account dt {
+  font-weight: bold;
+  margin-top: 12px;
+}
+.account dd {
+  margin: 4px 0;
+}
+.trendGrid {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(auto-fit, minmax(min(360px, 100%), 1fr));
+  align-items: start;
+}
+.trend svg {
+  color: var(--green);
+  width: 100%;
+  border-bottom: 1px solid var(--line);
+}
+.trend table {
+  width: 100%;
+  table-layout: fixed;
+  font-size: 0.86rem;
+}
+.trend td,
+.trend th {
+  padding: 6px 2px;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.accountLink {
+  font-size: 0.88rem;
+}
+@media (max-width: 520px) {
+  header.row {
+    flex-wrap: wrap;
+  }
+  .account .row {
+    flex-wrap: wrap;
+  }
+  .account button {
+    white-space: normal;
+  }
+}
