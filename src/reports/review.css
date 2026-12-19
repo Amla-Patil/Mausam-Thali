@@ -1,0 +1,95 @@
+.reportInput select {
+  width: 100%;
+  min-width: 0;
+  margin-top: 0.35rem;
+}
+.reportInput .row {
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.reportInput progress {
+  width: 100%;
+  accent-color: var(--green);
+}
+.reportInput button {
+  min-height: 44px;
+  white-space: normal;
+}
+.reportEvidence td {
+  padding: 0 0 1rem;
+  text-align: left;
+}
+.reportTrace {
+  padding: 0.65rem 0.8rem;
+  border-inline-start: 3px solid var(--green);
+  background: var(--mint);
+  border-radius: 0 0.7rem 0.7rem 0;
+  overflow-wrap: anywhere;
+  display: grid;
+  gap: 0.25rem;
+  white-space: normal;
+}
+.reportTrace.check {
+  background: var(--sand);
+  border-color: var(--gold);
+  color: var(--brown);
+}
+.reportTrace blockquote {
+  margin: 0.2rem 0;
+  font-family: ui-monospace, monospace;
+  white-space: pre-wrap;
+  font-size: 0.85rem;
+}
+.reportTrace small {
+  color: inherit;
+}
+.reportReview table {
+  table-layout: fixed;
+  width: 100%;
+}
+.reportReview input[type="number"] {
+  min-width: 0;
+  max-width: 100%;
+}
+@media (max-width: 520px) {
+  .reportReview table,
+  .reportReview tbody {
+    display: block;
+  }
+  .reportReview thead {
+    position: absolute;
+    clip-path: inset(50%);
+    height: 1px;
+    width: 1px;
+    overflow: hidden;
+  }
+  .reportReview tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: center;
+  }
+  .reportReview th,
+  .reportReview td {
+    overflow-wrap: anywhere;
+    text-align: left;
+    padding: 0.45rem;
+  }
+  .reportReview tr.reportEvidence {
+    display: block;
+  }
+  .reportReview .reportEvidence td {
+    display: block;
+    white-space: normal;
+  }
+  .reportReview td input[type="number"] {
+    width: 100%;
+    min-height: 44px;
+    font-size: 16px;
+  }
+  .reportReview tr:not(.reportEvidence) td:nth-child(3)::before {
+    content: "Planner range ";
+    display: block;
+    font-size: 0.75rem;
+    color: var(--sub);
+  }
+}
