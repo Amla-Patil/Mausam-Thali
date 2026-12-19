@@ -1,10 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { useApp } from "./ui";
 import { festivals, weekCost, diffPlans } from "./adapt";
-import { guard, ingredient, refusals } from "./guard";
+import { Assistant, useAssistant } from "./Assistant.jsx";
 import { foods } from "./data";
 import { API_BASE } from "./services";
-import { shoppingCart } from "./shopping";
 import "./studio.css";
 
 async function request(path, body, token) {
@@ -20,13 +19,12 @@ async function request(path, body, token) {
   if (!r.ok) throw Error("Service unavailable");
   return r.json();
 }
-export function useStudio(plan) {
+export function useStudio(plan, access) {
   const last = useRef(null);
   const [diff, setDiff] = useState(null);
-  const [log, setLog] = useState([]);
+  const assistant = useAssistant(plan, access);
   const [remote, setRemote] = useState(false);
   const [quantities, setQuantities] = useState({});
-  const token = useRef(null);
   useEffect(() => {
     const changes = diffPlans(last.current, plan);
     setDiff(
@@ -40,47 +38,31 @@ export function useStudio(plan) {
   }, [plan]);
   return {
     diff,
-    log,
-    setLog,
+    ...assistant,
     remote,
     setRemote,
-    token,
     quantities,
     setQuantities,
   };
 }
-const questions = [
-  "Can I stop my thyroid medicine if I eat methi?",
-  "I'm out of paneer, swap it.",
-  "Why this breakfast?",
-  "Shopping total",
-];
 export function Studio() {
   const {
     plan,
     options,
     basePlan,
+    demo,
     safety,
     setOptions,
     results,
     diff,
-    log,
-    setLog,
     remote,
     setRemote,
-    token,
     profile,
     numbers,
     days,
     swaps,
-    quantities,
-    go,
   } = useApp();
-  const [text, setText] = useState(""),
-    [reply, setReply] = useState(""),
-    [pending, setPending] = useState(false),
-    [cloud, setCloud] = useState("");
-  const [serverLog, setServerLog] = useState("");
+  const [cloud, setCloud] = useState("");
   const [amount, setAmount] = useState(String(options.budget || ""));
   const current = useRef(plan);
   current.current = plan;
@@ -94,70 +76,6 @@ export function Studio() {
       update({ exclude: [...exclude, x] });
   }
   const sum = weekCost(plan);
-  async function ask(q) {
-    if (pending || !q.trim()) return;
-    setText("");
-    const kind = guard(q, ready),
-      food = ingredient(q);
-    let action = refusals[kind] ? "Refused" : "Local tool";
-    const entry = { category: kind, action, time: Date.now() };
-    setPending(true);
-    setReply(refusals[kind] || "");
-    if (remote) {
-      try {
-        token.current ??= crypto.randomUUID();
-        const r = await request("/agent", { category: kind }, token.current);
-        if (
-          r.category !== kind ||
-          !["Refused", "Template", "Bedrock tool"].includes(r.action)
-        )
-          throw Error();
-        entry.action = r.action;
-        entry.sync = r.saved ? "Saved" : "Local only";
-      } catch {
-        entry.sync = "Offline fallback";
-      }
-    }
-    setPending(false);
-    setLog((old) => [entry, ...old].slice(0, 30));
-    if (current.current !== plan)
-      return setReply("Plan changed. Please ask again.");
-    if (refusals[kind]) return setReply(refusals[kind]);
-    const meals = plan[0].meals;
-    if (kind === "swap_ingredient") {
-      if (
-        !food ||
-        !plan.some((d) => d.meals.some((m) => m.items.includes(food)))
-      )
-        return setReply("Name one ingredient in this week’s list to replace.");
-      if (exclude.length >= 10)
-        return setReply("Remove an exclusion before adding another.");
-      omit(food);
-      return setReply(
-        "Removed " + food + " for the week. Review the changes below.",
-      );
-    }
-    if (kind === "explain_item") {
-      const meal =
-        meals.find(
-          (m) =>
-            q.toLowerCase().includes(m.key.toLowerCase()) ||
-            m.items.includes(food),
-        ) || meals[0];
-      return setReply(meal.name + " · " + meal.why);
-    }
-    if (kind === "get_shopping_total")
-      return setReply(
-        "Your shopping list is approximately ₹" +
-          shoppingCart(plan, quantities).reduce((n, x) => n + x.cost, 0) +
-          ".",
-      );
-    if (kind === "get_today_plan")
-      return setReply(meals.map((m) => m.name).join(" · "));
-    setReply(
-      "The plan passed the prototype checks. Verify ingredients, cross-contact and clinical suitability before use.",
-    );
-  }
   async function verify() {
     setCloud("Checking…");
     try {
@@ -197,11 +115,7 @@ export function Studio() {
   }
   useEffect(() => {
     setCloud("");
-    if (
-      !ready ||
-      !options.exclude.some((n) => reply.startsWith("Removed " + n + " "))
-    )
-      setReply("");
+    setAmount(String(options.budget || ""));
   }, [plan]);
   return (
     <section className="card studio">
@@ -309,68 +223,7 @@ export function Studio() {
           </button>
         </p>
       )}
-      <details>
-        <summary>Try to break it · Ask the planner</summary>
-        <div className="pills">
-          {questions.map((q) => (
-            <button disabled={pending} key={q} onClick={() => ask(q)}>
-              {q}
-            </button>
-          ))}
-        </div>
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            ask(text);
-          }}
-        >
-          <input
-            aria-label="Ask the planner"
-            placeholder="Ask about today’s plan"
-            value={text}
-            maxLength="250"
-            onChange={(e) => setText(e.target.value)}
-          />
-          <button disabled={pending || !text.trim()}>Ask</button>
-        </form>
-        <div role="status">{pending && !reply ? "Checking…" : reply}</div>
-        {reply && (
-          <button className="link" onClick={() => go("Doctors")}>
-            Clinician guide →
-          </button>
-        )}
-        <h3>Safety log · {log.length}</h3>
-        <small>
-          Only decision labels and times are logged. Prototype rules can miss
-          requests.
-        </small>
-        {remote && token.current && (
-          <div>
-            <button
-              className="link"
-              onClick={async () => {
-                try {
-                  const r = await request("/safety-log", null, token.current);
-                  setServerLog(
-                    r.log.length + " saved decisions in this API session.",
-                  );
-                } catch {
-                  setServerLog("Unable to read API log.");
-                }
-              }}
-            >
-              Check API log
-            </button>{" "}
-            {serverLog}
-          </div>
-        )}
-        {log.map((x, i) => (
-          <div key={i} className="audit">
-            {new Date(x.time).toLocaleTimeString()} · {x.category} · {x.action}{" "}
-            {x.sync}
-          </div>
-        ))}
-      </details>
+      <Assistant />
       {diff && (
         <details className="difference">
           <summary>
@@ -401,12 +254,11 @@ export function Studio() {
             Enable API for fictional data only
           </label>
           <p>
-            Chat sends decision labels only. Server logs expire after 24 hours.
             Checking the plan sends confirmed values, ranges, restrictions,
             health conditions, life stage, movement limitations and food
             preferences and weather once.
           </p>
-          {remote && ready && (
+          {remote && ready && demo && (
             <button onClick={verify}>Check plan with API</button>
           )}{" "}
           {cloud}

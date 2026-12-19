@@ -10,6 +10,7 @@ for (const file of [
   "conditions.js",
   "adapt.js",
   "guard.js",
+  "assistantPolicy.js",
   "safety-policy.json",
 ]) {
   fs.writeFileSync(

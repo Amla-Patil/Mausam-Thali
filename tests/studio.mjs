@@ -106,20 +106,33 @@ assert(
   ).suppressed,
 );
 let calls = 0;
-const mock = async (name) => {
+const baseRequest = {
+  state: "active",
+  consent: true,
+  input: { day: 0, slot: "Day" },
+};
+const mock = async ({ input }) => {
   calls++;
-  return { name, input: {} };
+  return { name: "explainMeal", input, toolUseId: "demo" };
 };
 assert.equal(
-  JSON.parse((await call("/agent", { category: "medication" }, mock)).body)
-    .action,
-  "Refused",
+  JSON.parse(
+    (
+      await call(
+        "/agent",
+        { ...baseRequest, input: {}, category: "medication" },
+        mock,
+      )
+    ).body,
+  ).decision,
+  "redirected",
 );
 assert.equal(calls, 0);
-const category = "get_today_plan";
+const category = "meal";
 assert.equal(
-  JSON.parse((await call("/agent", { category }, mock)).body).action,
-  "Bedrock tool",
+  JSON.parse((await call("/agent", { ...baseRequest, category }, mock)).body)
+    .mode,
+  "bedrock",
 );
 for (const model of [
   async () => {
@@ -129,8 +142,9 @@ for (const model of [
   async () => ({ name: "swap_ingredient", input: {} }),
 ]) {
   assert.equal(
-    JSON.parse((await call("/agent", { category }, model)).body).action,
-    "Template",
+    JSON.parse((await call("/agent", { ...baseRequest, category }, model)).body)
+      .mode,
+    "unavailable",
   );
 }
 assert.equal(

@@ -2,24 +2,55 @@ import { validHealth, evaluateHealth } from "./core/healthSafety.js";
 import { recipes } from "./recipes.js";
 import { nutrition, cachedNutrition } from "./nutrition.js";
 import { FoodError } from "./foodProvider.js";
-import { createHash, randomUUID } from "node:crypto";
+import { agentRoute, converse } from "./agent.js";
 import { buildPlan, assess } from "./core/planner.js";
-import { tools, refusals, validateTool } from "./core/guard.js";
 import { foods } from "./core/data.js";
 import { getPrices } from "./prices.js";
 
 // Lambda provides AWS SDK v3. Lazy imports keep local and offline tests independent.
 async function storage() {
-  const { DynamoDBClient, GetItemCommand, PutItemCommand, QueryCommand } =
-    await import("@aws-sdk/client-dynamodb");
+  const {
+    DynamoDBClient,
+    GetItemCommand,
+    PutItemCommand,
+    UpdateItemCommand,
+    BatchWriteItemCommand,
+    QueryCommand,
+  } = await import("@aws-sdk/client-dynamodb");
   const db = new DynamoDBClient({ maxAttempts: 2 });
   const TableName = process.env.APP_TABLE;
   const now = () => Math.floor(Date.now() / 1000);
   const decode = (item) =>
-    item && Number(item.expiresAt.N) > now()
+    item?.payload && Number(item.expiresAt.N) > now()
       ? JSON.parse(item.payload.S)
       : null;
   return {
+    // Fixed windows are shared across Lambda instances. Counters contain no prompts.
+    async admit(id) {
+      const window = Math.floor(now() / 60);
+      try {
+        await db.send(
+          new UpdateItemCommand({
+            TableName,
+            Key: { id: { S: id }, sort: { S: "!rate-" + window } },
+            ExpressionAttributeNames: { "#hits": "hits" },
+            ConditionExpression:
+              "attribute_not_exists(#hits) OR #hits < :limit",
+            UpdateExpression: "SET expiresAt = :ttl ADD #hits :one",
+            ExpressionAttributeValues: {
+              ":ttl": { N: String((window + 2) * 60) },
+              ":limit": { N: "8" },
+              ":one": { N: "1" },
+            },
+          }),
+          { abortSignal: AbortSignal.timeout(1200) },
+        );
+        return true;
+      } catch (error) {
+        if (error.name === "ConditionalCheckFailedException") return false;
+        throw error;
+      }
+    },
     async read(id) {
       return decode(
         (
@@ -45,6 +76,34 @@ async function storage() {
         }),
       );
     },
+    async purge(id) {
+      for (let batch = 0; batch < 40; batch++) {
+        const page = await db.send(
+          new QueryCommand({
+            TableName,
+            ConsistentRead: true,
+            KeyConditionExpression: "id = :id",
+            ExpressionAttributeValues: { ":id": { S: id } },
+            ProjectionExpression: "id,#s",
+            ExpressionAttributeNames: { "#s": "sort" },
+            Limit: 25,
+          }),
+        );
+        if (!page.Items?.length) return;
+        const result = await db.send(
+          new BatchWriteItemCommand({
+            RequestItems: {
+              [TableName]: page.Items.map((Key) => ({
+                DeleteRequest: { Key },
+              })),
+            },
+          }),
+        );
+        if (result.UnprocessedItems?.[TableName]?.length)
+          throw Error("Incomplete deletion");
+      }
+      throw Error("Retry deletion");
+    },
     async list(id) {
       const res = await db.send(
         new QueryCommand({
@@ -59,50 +118,6 @@ async function storage() {
       return res.Items.map(decode).filter(Boolean);
     },
   };
-}
-async function converse(kind) {
-  if (!process.env.MODEL_ID) return null;
-  const { BedrockRuntimeClient, ConverseCommand } =
-    await import("@aws-sdk/client-bedrock-runtime");
-  const descriptions = [
-    "Show today’s meals",
-    "Replace an ingredient",
-    "Explain a meal",
-    "Read safety status",
-    "Total the grocery cost",
-  ];
-  const client = new BedrockRuntimeClient({ maxAttempts: 1 });
-  const result = await client.send(
-    new ConverseCommand({
-      modelId: process.env.MODEL_ID,
-      messages: [
-        {
-          role: "user",
-          content: [
-            {
-              text:
-                "Select one tool for this task. " +
-                descriptions[tools.indexOf(kind)],
-            },
-          ],
-        },
-      ],
-      toolConfig: {
-        tools: tools.map((name, i) => ({
-          toolSpec: {
-            name,
-            description: descriptions[i],
-            inputSchema: { json: { type: "object", properties: {} } },
-          },
-        })),
-        toolChoice: { any: {} },
-      },
-      inferenceConfig: { maxTokens: 100, temperature: 0 },
-    }),
-    { abortSignal: AbortSignal.timeout(4500) },
-  );
-  const content = result.output?.message?.content;
-  return content?.length === 1 ? content[0].toolUse : null;
 }
 function valid({ confirmed, values, profile, days, swaps = {}, options = {} }) {
   return (
@@ -287,41 +302,7 @@ export async function route(event, store, model = converse, io = {}) {
       return bad();
     }
   }
-  const token = event.headers?.authorization;
-  if (
-    !/^Bearer [0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
-      token,
-    )
-  )
-    return send(401, { error: "Missing session" });
-  const id = createHash("sha256").update(token).digest("hex");
-  if (path === "/safety-log" && method === "GET")
-    return send(200, { log: await store.list(id) });
-  if (path !== "/agent" || method !== "POST") return send(404, {});
-  const { category } = body;
-  if (
-    typeof category !== "string" ||
-    Object.keys(body).length !== 1 ||
-    (!tools.includes(category) && !Object.hasOwn(refusals, category))
-  )
-    return bad();
-  let action = "Refused";
-  if (tools.includes(category)) {
-    action = "Template";
-    try {
-      if (validateTool(category, await model(category)))
-        action = "Bedrock tool";
-    } catch {
-      /* quota, timeout or missing access */
-    }
-  }
-  const row = { time: Date.now(), category, action };
-  let saved = false;
-  try {
-    await store.write(id, row, 86400, row.time + "-" + randomUUID());
-    saved = true;
-  } catch {}
-  return send(200, { ...row, saved });
+  return agentRoute(event, store, model, body, send);
 }
 export async function handler(event) {
   try {

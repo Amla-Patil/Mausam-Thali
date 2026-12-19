@@ -12,6 +12,9 @@ const store = {
   },
   write: (id, data, ttl, sort = "") =>
     entries.set(id + sort, { data, expires: Date.now() + ttl * 1000 }),
+  purge: (id) => {
+    for (const k of entries.keys()) if (k.startsWith(id)) entries.delete(k);
+  },
   list: (id) =>
     [...entries]
       .filter(([key, v]) => key.startsWith(id) && v.expires > Date.now())
@@ -22,7 +25,7 @@ const store = {
 createServer(async (req, res) => {
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Access-Control-Allow-Headers", "authorization,content-type");
-  res.setHeader("Access-Control-Allow-Methods", "GET,POST,OPTIONS");
+  res.setHeader("Access-Control-Allow-Methods", "GET,POST,DELETE,OPTIONS");
   res.setHeader("Content-Type", "application/json");
   if (req.method === "OPTIONS") return res.end();
   try {

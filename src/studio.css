@@ -90,3 +90,27 @@
 .qty {
   justify-content: end;
 }
+
+.assistant .bubble {
+  background: var(--mint);
+  padding: 12px;
+  border-radius: 16px 16px 16px 3px;
+  margin: 8px 5% 8px 0;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  color: var(--green);
+}
+.assistant .question {
+  margin: 16px 0 6px 15%;
+  background: var(--sand);
+  color: var(--brown);
+  border-radius: 16px 16px 3px;
+}
+.assistant .aiConsent {
+  display: block;
+  margin: 12px 0;
+  font-size: 0.92rem;
+}
+.assistant .bubble p {
+  margin: 8px 0;
+}
