@@ -57,6 +57,8 @@ async function open(hash) {
     assert.match(text(), /Pune now/);
     assert.match(text(), /Offline · sample weather/);
     assert.match(text(), /Sunrise/);
+    assert.match(text(), /(\d+)\/\1 adversarial fixtures passed/);
+    assert.match(text(), /0 hard-constraint violations/);
     console.log("PASS · Dashboard shows the city, readings and offline badge");
 
     await click(button("Meals"));

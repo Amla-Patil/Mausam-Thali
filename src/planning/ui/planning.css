@@ -89,3 +89,7 @@
 .psmog.level2 {
   opacity: 0.32;
 }
+.pevidence {
+  max-height: 320px;
+  overflow: auto;
+}

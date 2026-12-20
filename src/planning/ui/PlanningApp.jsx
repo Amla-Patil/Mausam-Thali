@@ -7,6 +7,7 @@ import { allowedFestivals } from "../festivals.js";
 import { getPrices } from "../pricesAdapter.js";
 import { BASE, loadWeather, requestPlan } from "./api.js";
 import Dashboard from "./Dashboard.jsx";
+import Evidence from "./Evidence.jsx";
 import Exercise from "./Exercise.jsx";
 import Meals, { parsePantry } from "./Meals.jsx";
 import Shopping from "./Shopping.jsx";
@@ -224,7 +225,10 @@ export default function PlanningApp() {
           Loading {city}…
         </p>
       ) : tab === "Dashboard" ? (
-        <Dashboard feed={feed} today={now} city={city} />
+        <>
+          <Dashboard feed={feed} today={now} city={city} />
+          <Evidence />
+        </>
       ) : blocked ? (
         <section className="card stack" role="alert">
           <h2>Your plan is paused</h2>
