@@ -66,33 +66,48 @@ export function Account() {
         {!user ? (
           <>
             <p>
-              Use the planner without an account. Signing in starts a new
-              session. Guest data is not transferred.
+              Use the whole planner without an account. Signing in starts a new
+              session; guest data is not transferred.
             </p>
             <div className="pills">
               <button className="primary" onClick={() => c.go("Today")}>
                 Continue as Guest
               </button>
+              {configured && (
+                <button disabled={!connected || busy} onClick={() => run(login)}>
+                  Sign in / Create account
+                </button>
+              )}
               {c.canDemo && (
                 <button onClick={c.loadDemo}>
                   Explore with fictional demo data
                 </button>
               )}
-              <button
-                disabled={!configured || !connected || busy}
-                onClick={() => run(login)}
-              >
-                Sign in / Sign up
-              </button>
             </div>
-            <p className="accountState">
-              <span className="chip">
-                {configured ? "Sign-in available" : "Sign-in off"}
-              </span>{" "}
-              {configured
-                ? "Cognito handles registration, email verification and sign-in. Choose Forgot your password on the sign-in page to receive a reset code."
-                : "Accounts are disabled in this build. Guest features remain available."}
-            </p>
+            {configured ? (
+              <>
+                <h3>With an account</h3>
+                <ul className="accountList">
+                  <li>A saved profile, only with the fields you choose</li>
+                  <li>History of your confirmed measurements</li>
+                  <li>Separate consent for storage, reports and AI</li>
+                </ul>
+                <h3>How sign-in is protected</h3>
+                <ul className="accountList">
+                  <li>AWS Cognito’s own sign-in page, with PKCE</li>
+                  <li>Saved data is encrypted at rest</li>
+                  <li>This app never sees or stores your password</li>
+                </ul>
+                <small>
+                  Forgot your password? Reset it by email from the sign-in page.
+                </small>
+              </>
+            ) : (
+              <p className="accountState">
+                <span className="chip">Sign-in off</span> Accounts are disabled
+                in this build. Guest features remain available.
+              </p>
+            )}
           </>
         ) : (
           <>

@@ -192,7 +192,9 @@ async function ui() {
     assert.equal(all(".meal").length, 4);
     await click(btn("Guest", "header"));
     check(/Guest mode/);
-    assert(btn("Sign in / Sign up").disabled);
+    // No sign-in button in a build without account settings.
+    assert.equal(btn("Sign in"), undefined);
+    check(/Accounts are disabled in this build/);
     await click(btn("Continue as Guest"));
     assert.equal(all(".meal").length, 4);
     await go("Report");
