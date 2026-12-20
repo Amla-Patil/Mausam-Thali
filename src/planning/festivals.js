@@ -42,9 +42,18 @@ export const allowedFestivals = (city) =>
 
 export function applyFestival(
   plan,
-  { id, city, flagged, banned, diet, prices = {} },
+  { id, city, flagged, banned, diet, prices = {}, dish },
 ) {
-  const menu = Object.hasOwn(festivalMenus, id) ? festivalMenus[id] : null;
+  const fixed = Object.hasOwn(festivalMenus, id) ? festivalMenus[id] : null;
+  const fits = (n) =>
+    Object.hasOwn(foods, n) &&
+    !banned.has(n) &&
+    ["Veg", diet].includes(foods[n].diet);
+  // A generated dish is used only if every ingredient passes the same checks.
+  const made = fixed && dish?.ingredients.every(fits) ? dish : null;
+  const menu = made
+    ? { label: fixed.label, name: made.name, items: made.ingredients }
+    : fixed;
   const skip = (reason) => ({
     plan,
     festival: { id, name: menu?.name ?? null, applied: false, reason },
@@ -59,11 +68,7 @@ export function applyFestival(
     return skip(
       "Festival food is paused while a report value is out of range.",
     );
-  if (
-    !menu.items.every(
-      (n) => !banned.has(n) && ["Veg", diet].includes(foods[n].diet),
-    )
-  )
+  if (!menu.items.every(fits))
     return skip(menu.name + " contains an excluded ingredient.");
   const items = [...menu.items];
   const costs = items.map((n) =>
@@ -89,6 +94,15 @@ export function applyFestival(
       reason: menu.label + " treat for today's snack.",
       day: 0,
       slot: meals[2].key,
+      source: made ? "nova-2-lite" : "fallback-rules",
+      ...(made && {
+        recipe: {
+          ingredients: made.ingredients,
+          steps: made.steps,
+          prepMinutes: made.prepMinutes,
+          nutritionNote: made.nutritionNote,
+        },
+      }),
     },
   };
 }

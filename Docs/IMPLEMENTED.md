@@ -2,6 +2,20 @@
 
 ## This branch
 
+### Nova 2 Lite generation and Task 7: substitution and quantities (2026-12-20)
+
+| File | What it does |
+| --- | --- |
+| `aws/plan/bedrock.js` | Converse call with a forced tool, 4 s timeout, returns null on failure |
+| `aws/plan/guard.js` | Checks model ingredients and text |
+| `aws/plan/generate.js`, `substitute.js`, `cache.js` | Seasonal foods and festive recipe; food substitution; 24 h cache |
+| `aws/plan/index.js` | `POST /plan/substitute`; generated data in `POST /plan` |
+| `src/planning/` | Accept generated data; new `shoppingQuantities.js` |
+| `aws/planning-cloud.yaml` | Route, `BedrockModelId`, IAM, cache access, 15 s timeout |
+| `tests/planning-cloud.mjs` | Mocked-model, fallback, safety, substitute and quantity cases |
+
+No shared files changed. **Never run against real Bedrock, DynamoDB or SAM.**
+
 ### Task 6: regional foods and Festival Mode (2026-12-20)
 
 | File | What it does |
@@ -101,7 +115,7 @@ Not wired into the app or any Lambda yet. No shared files changed.
 
 2026-12-20, Windows, Node 26.14.0 (the README and Lambda runtime use Node 24).
 
-- `node tests/planning-cloud.mjs`: **pass**, 24 PASS lines (not part of `npm test` until merge).
+- `node tests/planning-cloud.mjs`: **pass**, 28 PASS lines (not part of `npm test` until merge).
 - `aws/plan/` copied on its own outside the repo loads and answers.
 - Live Open-Meteo call for all three cities: 7 days each with the new fields.
 - `npm test`: **pass**, exit 0, 9 PASS lines.

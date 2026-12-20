@@ -79,6 +79,30 @@ Response: `{ "plan": [], "suppressed": false, "review": [] }` (`review` only whe
 - `options.festival`: `sankranti`, `gudi-padwa`, `ganesh-chaturthi`, `diwali`, `navratri`, `lohri`, `holi`. Unknown id: 400. The response gains `festival: { id, name, applied, reason, day, slot }`.
 - A festival replaces today's snack only. It is skipped (`applied: false`) if the city does not list it, any report value is out of range, or an item is excluded or blocked.
 
+#### Generated seasonal foods and festive recipes (Nova 2 Lite)
+
+- Used only when `profile.city` is set, the weather days are dated and the plan is not paused.
+- Sends the model **city, season, festival and diet only**. From `ap-south-1` this model is global routing only, so processing can happen outside India.
+- A validated in-season list replaces the table for vegetables and fruit. A generated dish replaces the fixed festival menu, and `festival` gains `source` and `recipe: { ingredients, steps, prepMinutes, nutritionNote }`.
+- The response gains `seasonal: { season, inSeason, source: "nova-2-lite" | "fallback-rules" }`.
+- Safety gate (`aws/plan/guard.js`): catalogue ingredients only; diet, exclusions and blocked foods re-checked; text rejected for medical claims, non-English script, unlisted catalogue foods or off-catalogue allergen and animal words. **A word list cannot catch everything.**
+- One attempt, 4 s timeout, then the rules. Results cached 24 h in memory and the `Forecasts` table.
+- Cost: the endpoint is public and calls a paid model. Caching and 5 rps throttling bound it; there is no per-user limit.
+- The browser does not use generated data, so its plan can differ from the API's.
+
+#### `POST /plan/substitute`
+
+```json
+{ "food": "Spinach", "pantry": ["Carrot"], "profile": { "diet": "Veg", "exclude": [] },
+  "safety": { "safetyBlocked": false, "blockedFoods": [] }, "city": "Pune" }
+```
+
+Returns `{ substitute, recipe, reason, source: "nova-2-lite" | "rules" }`. Candidates share the food's category and pass diet and block checks; pantry items win. Safety is recomputed on the server and the client's `safety` can only add restrictions. If it is missing, malformed or paused, `substitute` is `null`.
+
+#### Shopping quantities
+
+`src/planning/shoppingQuantities.js`: `shoppingList(plan, { quantities, pantry, purchased, prices })` returns category `groups`, `total` and `remaining`; `changeQuantity()` sets or steps grams or units. A typed quantity wins over the pantry deduction. No UI yet.
+
 #### Weekly budget
 
 `options.budget` (rupees for the week, above 0) runs the budget and variety optimizer, and the response gains `optimization`:

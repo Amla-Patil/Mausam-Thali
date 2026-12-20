@@ -62,11 +62,19 @@ export function seasonOf(date) {
   return month <= 9 ? "monsoon" : "transitional";
 }
 
-export function regionFoods(city, date) {
+// inSeason, when given, is a validated list that replaces the table for vegetables and fruit.
+export function regionFoods(city, date, inSeason) {
   const region = getCity(city)?.region,
     season = seasonOf(date);
   if (!region || !season) return null;
-  const unavailable = out[region][season];
+  const fresh = (n) => ["Vegetables", "Fruit"].includes(foods[n].category);
+  const table = out[region][season];
+  const unavailable = inSeason
+    ? [
+        ...table.filter((n) => !fresh(n)),
+        ...Object.keys(foods).filter((n) => fresh(n) && !inSeason.includes(n)),
+      ]
+    : table;
   return {
     region,
     season,
@@ -76,8 +84,11 @@ export function regionFoods(city, date) {
 }
 
 // A preference, not a safety rule: without a safe substitute the ingredient stays.
-export function applyRegion(plan, { city, date, banned, prices = {} }) {
-  const local = regionFoods(city, date);
+export function applyRegion(
+  plan,
+  { city, date, banned, prices = {}, inSeason },
+) {
+  const local = regionFoods(city, date, inSeason);
   if (!local?.unavailable.length) return plan;
   const missing = new Set(local.unavailable),
     name = getCity(city).name;

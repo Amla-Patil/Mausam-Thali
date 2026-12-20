@@ -27,6 +27,7 @@ export function makePlan({
   prices = {},
   safety,
   city,
+  generated,
 }) {
   if (safety?.safetyBlocked !== false || !Array.isArray(safety.blockedFoods))
     return suppressedPlan;
@@ -48,6 +49,7 @@ export function makePlan({
       date: days[0]?.date,
       banned,
       prices,
+      inSeason: generated?.available ?? undefined,
     });
     if (!options.festival) return local;
     const treat = applyFestival(local, {
@@ -57,6 +59,7 @@ export function makePlan({
       banned,
       diet: profile.diet,
       prices,
+      dish: generated?.festival,
     });
     festival = treat.festival;
     return treat.plan;
@@ -147,6 +150,8 @@ export function replan({
   safety,
   previous,
   current,
+  generated,
+  previousGenerated = generated,
 }) {
   const city = getCity(current.city ?? "pune")?.name;
   const before = getCity(previous.city)?.name ?? city;
@@ -159,6 +164,7 @@ export function replan({
     city: current.city,
     days: current.days,
     prices,
+    generated,
   });
   const festival = options?.festival ?? "";
   const oldFestival = previous.festival ?? festival;
@@ -187,6 +193,7 @@ export function replan({
     city: previous.city ?? current.city,
     days: previous.days,
     prices: oldPrices,
+    generated: previousGenerated,
   });
   if (old.suppressed) return none("There is no previous plan to compare.");
 

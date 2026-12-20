@@ -9,6 +9,14 @@ import {
 } from "../src/planning/regionalFoods.js";
 import { allowedFestivals, festivalMenus } from "../src/planning/festivals.js";
 import { makePlan } from "../src/planning/replan.js";
+import { createCache } from "../aws/plan/cache.js";
+import { callTool } from "../aws/plan/bedrock.js";
+import { safeText } from "../aws/plan/guard.js";
+import { generateRegionalAndFestive } from "../aws/plan/generate.js";
+import {
+  changeQuantity,
+  shoppingList,
+} from "../src/planning/shoppingQuantities.js";
 import planSync from "../aws/plan/sync.cjs";
 import { route as planRoute } from "../aws/plan/index.js";
 import weatherLambda from "../aws/weather/index.js";
@@ -395,7 +403,17 @@ const post = async (body, deps = {}) => {
       requestContext: { http: { method: "POST" } },
       body: typeof body === "string" ? body : JSON.stringify(body),
     },
-    { pricesUrl: "", now, ...deps },
+    {
+      pricesUrl: "",
+      now,
+      bedrock: {
+        send: async () => {
+          throw new Error("No model in tests");
+        },
+      },
+      cache: createCache(),
+      ...deps,
+    },
   );
   return { ...response, data: JSON.parse(response.body) };
 };
@@ -649,7 +667,11 @@ console.log("PASS · City switch, date roll and suppressed plans");
 const before = { city: "Pune", days: calm };
 const current = { ...request, days: shift(0, { aqi: 180 }) };
 const plainResponse = (await post(current)).data;
-assert.deepEqual(Object.keys(plainResponse), ["plan", "suppressed"]);
+assert.deepEqual(Object.keys(plainResponse), [
+  "plan",
+  "suppressed",
+  "seasonal",
+]);
 const withDiff = (await post({ ...current, previous: before })).data;
 assert.deepEqual(withDiff.plan, plainResponse.plan);
 assert.equal(withDiff.diff.changes[0].trigger, "aqi");
@@ -838,6 +860,7 @@ console.log("PASS · /plan diff is optional, validated and fits the body limit")
     "plan",
     "suppressed",
     "optimization",
+    "seasonal",
   ]);
   assert(budgeted.optimization.withinBudget);
   assert(!("optimization" in (await post(request)).data));
@@ -1051,4 +1074,266 @@ console.log("PASS · /plan diff is optional, validated and fits the body limit")
   ).data;
   assert(held.suppressed && !("festival" in held));
   console.log("PASS · /plan regional and festival cases");
+}
+
+// Nova 2 Lite generation, substitution and shopping quantities. The model is mocked.
+{
+  const answer = (input, seen = []) => ({
+    send: async (payload) => {
+      seen.push(payload);
+      return {
+        output: {
+          message: { content: [{ toolUse: { name: "answer", input } }] },
+        },
+      };
+    },
+  });
+  const produce = [
+    "Methi",
+    "Spinach",
+    "Carrot",
+    "Peas",
+    "Tomato",
+    "Cabbage",
+    "Ginger",
+    "Onion",
+    "Guava",
+    "Banana",
+  ];
+  const dish = {
+    name: "Til jaggery squares",
+    ingredients: ["Til", "Jaggery"],
+    steps: ["Roast the sesame.", "Mix with melted jaggery and cut squares."],
+    prepMinutes: 25,
+    nutritionNote: "Sesame adds calcium.",
+  };
+  const gen = (input, extra = {}, seen) =>
+    generateRegionalAndFestive({
+      city: "Pune",
+      season: "winter",
+      festivalId: "sankranti",
+      diet: "Veg",
+      bedrock: answer(input, seen),
+      cache: createCache(),
+      ...extra,
+    });
+  const good = await gen({ inSeason: produce, dish });
+  assert.equal(good.source, "nova-2-lite");
+  assert.equal(good.festival.name, dish.name);
+  const unsafe = (change) => ({
+    inSeason: produce,
+    dish: { ...dish, ...change },
+  });
+  for (const input of [
+    null,
+    "text",
+    { inSeason: ["Mango"], dish },
+    unsafe({ ingredients: ["Cashew"] }),
+    unsafe({ ingredients: ["Chicken"] }),
+    unsafe({ prepMinutes: 0 }),
+    unsafe({ steps: ["Fry in ghee."] }),
+    unsafe({ steps: ["Add crushed peanuts."] }),
+    unsafe({ name: "Cashew barfi" }),
+    unsafe({ nutritionNote: "Cures diabetes." }),
+    unsafe({ steps: ["\u0926\u0942\u0927 \u0921\u093e\u0932\u0947\u0902"] }),
+  ]) {
+    const result = await gen(input);
+    assert.equal(result.source, "fallback-rules", JSON.stringify(input));
+    assert.equal(result.festival, null);
+  }
+  for (const extra of [{ blockedFoods: ["Til"] }, { exclude: ["Jaggery"] }])
+    assert.equal(
+      (await gen({ inSeason: produce, dish }, extra)).source,
+      "fallback-rules",
+    );
+  assert(safeText("Roast the sesame.", 99, ["Til"]));
+  assert(safeText("A healthy festive treat for the family.", 99, []));
+  for (const claim of ["Cures colds.", "Heals joints.", "Good for diabetes."])
+    assert(!safeText(claim, 99, []), claim);
+  assert(!safeText("Roast the sesame.", 99, ["Jaggery"]));
+  assert.equal(
+    await callTool("x", {}, { send: () => new Promise(() => {}), timeout: 20 }),
+    null,
+  );
+
+  // Cache: one call per key, re-checked per user, shared through the store.
+  const calls = [],
+    saved = new Map();
+  const store = {
+    get: async (id) => saved.get(id),
+    put: async (id, value) => saved.set(id, value),
+  };
+  const cache = createCache(store);
+  await gen({ inSeason: produce, dish }, { cache }, calls);
+  await gen({ inSeason: produce, dish }, { cache }, calls);
+  await gen({ inSeason: produce, dish }, { cache: createCache(store) }, calls);
+  assert.equal(calls.length, 1);
+  const other = await gen(
+    { inSeason: produce, dish },
+    { cache, blockedFoods: ["Til"] },
+    calls,
+  );
+  assert.equal(other.festival, null);
+  const fail = async () => {
+    throw new Error("down");
+  };
+  assert.equal(
+    (
+      await gen(
+        { inSeason: produce, dish },
+        { cache: createCache({ get: fail, put: fail }) },
+      )
+    ).source,
+    "nova-2-lite",
+  );
+  console.log("PASS · Model output is checked, cached and falls back to rules");
+
+  const inRange = [14, 30, 650, 70, 90, 3];
+  const body = {
+    ...request,
+    values: inRange,
+    days: calm,
+    profile: { ...profile, city: "Pune" },
+    options: { festival: "sankranti", exclude: ["Paneer"] },
+  };
+  const seen = [];
+  const made = (
+    await post(body, { bedrock: answer({ inSeason: produce, dish }, seen) })
+  ).data;
+  assert.equal(made.festival.source, "nova-2-lite");
+  assert.deepEqual(made.festival.recipe.steps, dish.steps);
+  assert.equal(made.plan[0].meals[2].name, dish.name);
+  assert.equal(made.seasonal.source, "nova-2-lite");
+  // Cauliflower is not in the generated list, so it is swapped out.
+  assert(
+    !made.plan.some((d) =>
+      d.meals.some((m) => m.items.includes("Cauliflower")),
+    ),
+  );
+  assert.equal(seen.length, 1);
+  const sent = seen[0].messages[0].content[0].text;
+  for (const secret of ["650", "allerg", "Build muscle", "exclude"])
+    assert(!sent.includes(secret), secret);
+  const down = (await post(body)).data;
+  assert.equal(down.festival.source, "fallback-rules");
+  assert.equal(down.festival.applied, true);
+  assert.equal(down.seasonal.source, "fallback-rules");
+  const flagged = [];
+  const held = (
+    await post(
+      { ...body, values: sample },
+      { bedrock: answer({ inSeason: produce }, flagged) },
+    )
+  ).data;
+  assert.equal(held.festival.applied, false);
+  assert(!flagged[0].messages[0].content[0].text.includes("Sankranti"));
+  const none = [];
+  const model = { bedrock: answer({ inSeason: produce, dish }, none) };
+  await post(
+    { ...body, profile: { ...body.profile, health: { allergies: ["nuts"] } } },
+    model,
+  );
+  await post({ ...body, profile: { ...profile, city: undefined } }, model);
+  assert.equal(none.length, 0); // suppressed, then no city
+  console.log("PASS · /plan uses generated data and never sends health data");
+
+  const call = async (input, deps = {}) => {
+    const response = await planRoute(
+      {
+        rawPath: "/plan/substitute",
+        requestContext: { http: { method: "POST" } },
+        body: JSON.stringify(input),
+      },
+      { now, cache: createCache(), bedrock: answer(null), ...deps },
+    );
+    return { ...response, data: JSON.parse(response.body) };
+  };
+  const ask = {
+    food: "Spinach",
+    pantry: ["Carrot", "my secret note"],
+    profile: { diet: "Veg" },
+    safety: { safetyBlocked: false, blockedFoods: [] },
+    city: "Pune",
+  };
+  const rules = (await call(ask)).data;
+  assert.deepEqual([rules.substitute, rules.source], ["Carrot", "rules"]);
+  const reply = {
+    substitute: "Carrot",
+    reason: "Carrot works well where spinach was used.",
+    ingredients: ["Carrot"],
+    steps: ["Grate the carrot and saute."],
+    prepMinutes: 10,
+  };
+  const prompts = [];
+  const chosen = (await call(ask, { bedrock: answer(reply, prompts) })).data;
+  assert.equal(chosen.source, "nova-2-lite");
+  assert.equal(chosen.recipe.prepMinutes, 10);
+  assert(!JSON.stringify(prompts).includes("secret"));
+  for (const bad of [
+    { ...reply, substitute: "Chicken" },
+    { ...reply, ingredients: ["Carrot", "Paneer"] },
+    { ...reply, steps: ["Finish with cream."] },
+  ]) {
+    const data = (
+      await call(
+        { ...ask, profile: { diet: "Veg", exclude: ["Paneer"] } },
+        { bedrock: answer(bad) },
+      )
+    ).data;
+    assert.equal(data.source, "rules");
+  }
+  const blocked = (
+    await call({
+      ...ask,
+      safety: { safetyBlocked: false, blockedFoods: ["Carrot"] },
+    })
+  ).data;
+  assert(blocked.substitute && blocked.substitute !== "Carrot");
+  for (const safety of [
+    undefined,
+    { safetyBlocked: true, blockedFoods: [] },
+    { safetyBlocked: false, blockedFoods: ["Ghee"] },
+  ])
+    assert.equal((await call({ ...ask, safety })).data.substitute, null);
+  const restricted = { diet: "Veg", health: { allergies: ["x"] } };
+  assert.equal(
+    (await call({ ...ask, profile: restricted })).data.substitute,
+    null,
+  );
+  for (const bad of [
+    { ...ask, food: "Ghee" },
+    { ...ask, city: "Nagpur" },
+    { ...ask, extra: 1 },
+    { ...ask, profile: {} },
+  ])
+    assert.equal((await call(bad)).statusCode, 400);
+  console.log("PASS · /plan/substitute never lets the model bypass safety");
+
+  const meals = buildPlan(profile, sample, calm);
+  const all = (list) => list.groups.flatMap((g) => g.items);
+  const start = shoppingList(meals);
+  const [head, next] = all(start);
+  assert(start.groups.length > 1 && head.grams === head.planned);
+  assert.equal(
+    start.total,
+    all(start).reduce((s, x) => s + x.cost, 0),
+  );
+  const { name } = head;
+  let q = changeQuantity({}, name, head.grams, { addUnits: 1 });
+  assert(q[name] > head.grams);
+  q = changeQuantity(q, name, q[name], { addGrams: -999999 });
+  assert.equal(q[name], 0);
+  assert.deepEqual(changeQuantity(q, "Ghee", 0, { grams: 5 }), q);
+  assert.deepEqual(changeQuantity(q, name, 0, { grams: NaN }), q);
+  assert.equal(changeQuantity({}, name, 0, { grams: 250 })[name], 250);
+  const stocked = shoppingList(meals, {
+    pantry: { [name]: head.planned },
+    purchased: [next.name],
+    prices: { [next.name]: { rate: 1000 } },
+  });
+  assert.equal(all(stocked).find((x) => x.name === name).grams, 0);
+  const bought = all(stocked).find((x) => x.purchased);
+  assert.equal(bought.cost, bought.grams);
+  assert.equal(stocked.remaining, stocked.total - bought.cost);
+  console.log("PASS · Shopping quantities, pantry deductions and live totals");
 }
