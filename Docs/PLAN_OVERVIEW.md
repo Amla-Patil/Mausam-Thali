@@ -86,7 +86,7 @@ Response: `{ "plan": [], "suppressed": false, "review": [] }` (`review` only whe
 - A validated in-season list replaces the table for vegetables and fruit. A generated dish replaces the fixed festival menu, and `festival` gains `source` and `recipe: { ingredients, steps, prepMinutes, nutritionNote }`.
 - The response gains `seasonal: { season, inSeason, source: "nova-2-lite" | "fallback-rules" }`.
 - Safety gate (`aws/plan/guard.js`): catalogue ingredients only; diet, exclusions and blocked foods re-checked; text rejected for medical claims, non-English script, unlisted catalogue foods or off-catalogue allergen and animal words. **A word list cannot catch everything.**
-- One attempt, 4 s timeout, then the rules. Results cached 24 h in memory and the `Forecasts` table.
+- One attempt, 4 s timeout, then the rules. Results cached 24 h in memory and the `Forecasts` table; the expiry is stored with the value, not left to TTL deletion. A fresh cached answer a user cannot have gives them the rules, with no new call. Substitution results are keyed by the exclusions too.
 - Cost: the endpoint is public and calls a paid model. Caching and 5 rps throttling bound it; there is no per-user limit.
 - The browser does not use generated data, so its plan can differ from the API's.
 

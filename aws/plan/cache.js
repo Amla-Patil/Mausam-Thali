@@ -34,41 +34,60 @@ export function dynamoStore(TableName) {
 
 export function createCache(store) {
   const memory = new Map(),
-    failed = new Map();
-  // check() turns a raw value into a usable one or null. Stored values are re-checked per request.
-  return async function cached(key, user, produce, check, now = Date.now()) {
-    const hit = memory.get(key);
-    let usable = hit && hit.until > now ? check(hit.value) : null;
-    if (usable) return usable;
-    try {
-      const value = await store?.get("ai#" + key);
-      usable = value ? check(value) : null;
-      if (usable) {
-        memory.set(key, { value, until: now + DAY });
-        return usable;
-      }
-    } catch (error) {
-      console.error("Cache read failed", error.name);
-    }
-    if (failed.get(key + user) > now) return null;
+    failed = new Map(),
+    pending = new Map();
+
+  async function fill(key, produce, storable, now) {
     const value = await produce();
-    usable = value ? check(value) : null;
     // shortcut: size cap by clearing everything, use an LRU if the hit rate drops.
     if (memory.size + failed.size > 500) {
       memory.clear();
       failed.clear();
     }
-    if (!usable) {
-      failed.set(key + user, now + RETRY);
-      return null;
+    if (!value || !storable(value)) {
+      failed.set(key, now + RETRY);
+      return value;
     }
-    memory.set(key, { value, until: now + DAY });
+    // The expiry travels with the value: DynamoDB TTL deletion can lag by days.
+    const entry = { value, until: now + DAY };
+    memory.set(key, entry);
     try {
-      await store?.put("ai#" + key, value, now + DAY);
+      await store?.put("ai#" + key, entry, entry.until);
     } catch (error) {
       console.error("Cache write failed", error.name);
     }
-    return usable;
+    return value;
+  }
+
+  // check() turns a raw value into a usable one or null, on every request.
+  // storable() says whether it is worth keeping for other users.
+  return async function cached(
+    key,
+    produce,
+    check,
+    { now = Date.now(), storable = check } = {},
+  ) {
+    let entry = memory.get(key);
+    if (!(entry?.until > now)) {
+      try {
+        entry = await store?.get("ai#" + key);
+      } catch (error) {
+        console.error("Cache read failed", error.name);
+      }
+      if (entry?.until > now) memory.set(key, entry);
+      // Another request may have filled it while we were reading.
+      else entry = memory.get(key);
+    }
+    // A fresh answer this user cannot have means rules: asking again would not change it.
+    if (entry?.until > now) return check(entry.value);
+    if (failed.get(key) > now) return null;
+    if (!pending.has(key))
+      pending.set(
+        key,
+        fill(key, produce, storable, now).finally(() => pending.delete(key)),
+      );
+    const value = await pending.get(key);
+    return value ? check(value) : null;
   };
 }
 

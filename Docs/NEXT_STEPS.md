@@ -10,7 +10,7 @@
 - [x] 6. Regional and seasonal foods, regional festivals
 - [x] 7. Pantry substitution (Bedrock with rules fallback) and quantity management
 - [x] 8. Exercise recommendations and animations
-- [ ] 9. Performance, caching and failure tests
+- [x] 9. Performance, caching and failure tests
 - [ ] 10. Deploy to AWS and verify (needs an account and approval for billable resources)
 
 ## Merge checklist
@@ -27,7 +27,9 @@
 - [ ] Point the app's budget control at the optimizer (today "Check plan with API" reports a mismatch when a budget is set)
 - [ ] Offer the seven city festivals and show `regional` reasons in the UI; verify the availability table against a real source
 - [ ] Replace the `#planner` demo inputs with the real Profile, report and `evaluateHealth`; keep the `main.jsx` hash check and footer link when resolving conflicts
-- [ ] Add `tests/planning-ui.cjs` to `npm test`
+- [ ] Add `tests/planning-ui.cjs` and `tests/planning-perf.mjs` to `npm test`
+- [ ] Add a timeout to the DynamoDB calls in `aws/weather/` and `aws/plan/cache.js`: a hang would run into the Lambda timeout
+- [ ] `assess()` in `src/planner.js` compares a value before checking its type; her routes need the same guard or the core fix
 - [ ] After deploy: confirm Bedrock model access, the IAM policy and one real generation; have someone review generated recipes
 - [ ] `aws/local.cjs` matches `/weather` only without a query string; route it through `route()` in `aws/weather/`
 - [ ] Accept all three cities in `validProfile`, price filtering and `src/services.js`

@@ -2,6 +2,29 @@
 
 ## This branch
 
+### Task 9: performance, caching and failure tests (2026-12-20)
+
+`tests/planning-perf.mjs` (`node tests/planning-perf.mjs`, about 15 s, mostly three real timeouts). Median on the development machine (Windows, Node 26, mocked AWS and feeds):
+
+| Case | Median | Budget |
+| --- | --- | --- |
+| Cached `GET /weather` | 0.02 ms | 20 ms |
+| `POST /plan` plain / cached model | 0.4 ms | 150 / 200 ms |
+| `POST /plan` weekly budget | 6.6 ms | 500 ms |
+| `POST /plan` re-plan diff | 0.6 ms | 400 ms |
+| `POST /plan/substitute` rules | 0.04 ms | 50 ms |
+| 30 concurrent `/plan`, three cities | 12 ms | 4000 ms |
+| Open-Meteo / price / model timeouts | 5.5 / 5.0 / 4.0 s | |
+
+These say nothing about Lambda cold starts or network time.
+
+Fixed, all in `aws/plan/`:
+
+- Expired model results in DynamoDB were still served until TTL deletion.
+- One re-plan request could call the model twice.
+- A user with exclusions could trigger a new paid call every 5 minutes.
+- An object in place of a number or text in `/plan` input returned 500 instead of 400.
+
 ### Task 8: exercise, sky scene and planner views (2026-12-20)
 
 | File | What it does |
@@ -128,7 +151,7 @@ Not wired into the app or any Lambda yet. No shared files changed.
 
 2026-12-20, Windows, Node 26.14.0 (the README and Lambda runtime use Node 24).
 
-- `node tests/planning-cloud.mjs`: **pass**, 30 PASS lines; `node tests/planning-ui.cjs` passes 6 (not part of `npm test` until merge).
+- `node tests/planning-cloud.mjs`: **pass**, 30 PASS lines; `node tests/planning-ui.cjs` passes 6; `node tests/planning-perf.mjs` passes 8 (not part of `npm test` until merge).
 - `aws/plan/` copied on its own outside the repo loads and answers.
 - Live Open-Meteo call for all three cities: 7 days each with the new fields.
 - `npm test`: **pass**, exit 0, 9 PASS lines.

@@ -24,6 +24,11 @@ const food = (n) => typeof n === "string" && Object.hasOwn(foods, n);
 const list = (x, max, test) =>
   x === undefined || (Array.isArray(x) && x.length <= max && x.every(test));
 
+// Readings must be plain values: an object here would crash the planner.
+const flat = (o, except) =>
+  Object.entries(o).every(
+    ([k, v]) => k === except || v === null || typeof v !== "object",
+  );
 const validDays = (days) =>
   Array.isArray(days) &&
   days.length === 7 &&
@@ -31,7 +36,10 @@ const validDays = (days) =>
     (d) =>
       object(d) &&
       Number.isFinite(d.temp) &&
-      (d.hours === undefined || Array.isArray(d.hours)),
+      flat(d, "hours") &&
+      (d.hours === undefined ||
+        (Array.isArray(d.hours) &&
+          d.hours.every((h) => h === null || (object(h) && flat(h))))),
   );
 const validPrices = (prices) =>
   object(prices) &&
@@ -40,7 +48,9 @@ const validPrices = (prices) =>
       food(n) && Number.isFinite(p?.rate) && p.rate > 0 && p.rate < 10000,
   );
 const validFestival = (id) =>
-  id === undefined || id === "" || Object.hasOwn(festivalMenus, id);
+  id === undefined ||
+  id === "" ||
+  (typeof id === "string" && Object.hasOwn(festivalMenus, id));
 // The previous inputs, so the old plan is rebuilt here rather than trusted.
 const validPrevious = (x) =>
   only(x, ["city", "days", "prices", "festival"]) &&
@@ -99,6 +109,8 @@ function valid(body) {
         ))) &&
     Array.isArray(values) &&
     values.length === 6 &&
+    // The core compares before it type-checks, so only numbers may reach it.
+    values.every((v) => typeof v === "number") &&
     validDays(days) &&
     object(swaps) &&
     Object.entries(swaps).every(

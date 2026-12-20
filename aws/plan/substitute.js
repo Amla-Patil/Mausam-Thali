@@ -76,11 +76,20 @@ export async function substitute({
     };
   }
   const result = await cache(
-    ["sub", food, place, seasonOf(date), diet, ...candidates].join("#"),
-    "#" + [...banned].sort(),
+    // The model sees what is excluded (through the ingredient list), so it is part of the key.
+    [
+      "sub",
+      food,
+      place,
+      seasonOf(date),
+      diet,
+      ...candidates,
+      "not",
+      ...[...banned].sort(),
+    ].join("#"),
     () => callTool(prompt, schema, bedrock),
     check,
-    now,
+    { now },
   );
   return result ?? rules;
 }

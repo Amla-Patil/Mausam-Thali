@@ -95,7 +95,7 @@ export async function generateRegionalAndFestive({
     },
     required: festival ? ["inSeason", "dish"] : ["inSeason"],
   };
-  function check(value) {
+  function check(value, avoid = banned) {
     const list = value?.inSeason;
     if (
       !Array.isArray(list) ||
@@ -107,7 +107,7 @@ export async function generateRegionalAndFestive({
     let safe = null;
     if (festival) {
       const dish = value.dish;
-      const recipe = safeRecipe(dish, diet, banned);
+      const recipe = safeRecipe(dish, diet, avoid);
       if (
         !recipe ||
         !safeText(dish.name, 60, recipe.ingredients) ||
@@ -122,17 +122,16 @@ export async function generateRegionalAndFestive({
     }
     return {
       available,
-      inSeason: available.filter((n) => !banned.has(n)),
+      inSeason: available.filter((n) => !avoid.has(n)),
       festival: safe,
       source: "nova-2-lite",
     };
   }
   const result = await cache(
     ["gen", city.toLowerCase(), season, festival, diet].join("#"),
-    "#" + [...banned].sort(),
     () => callTool(prompt, schema, bedrock),
     check,
-    now,
+    { now, storable: (value) => check(value, new Set()) },
   );
   return result ?? fallback;
 }
