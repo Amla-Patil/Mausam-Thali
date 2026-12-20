@@ -29,8 +29,11 @@ createServer(async (req, res) => {
   res.setHeader("Content-Type", "application/json");
   if (req.method === "OPTIONS") return res.end();
   try {
-    if (req.url === "/weather")
-      return res.end(JSON.stringify(await resolveWeather({ cache })));
+    const at = new URL(req.url, "http://127.0.0.1");
+    if (at.pathname === "/weather") {
+      const city = at.searchParams.get("city") || "pune";
+      return res.end(JSON.stringify(await resolveWeather({ cache, city })));
+    }
     let body = "";
     for await (const part of req) {
       body += part;

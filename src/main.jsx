@@ -25,6 +25,7 @@ import "./styles.css";
 import "./seasons.css";
 import WeatherCanvas from "./WeatherCanvas";
 import { useSeasons, SeasonPicker } from "./Seasons";
+import PlanningApp from "./planning/ui/PlanningApp.jsx";
 
 const screens = { Today, "Week plan": Week, Move, Report, Doctors, Profile };
 const initial = {
@@ -487,6 +488,7 @@ function App({ fresh, onReset, account }) {
         </main>
         <footer>
           Food and fitness guidance, not medical advice.
+          <a href="#planner">3-city planner</a>
           <button
             className="link"
             onClick={
@@ -525,4 +527,8 @@ function Session() {
     />
   );
 }
-createRoot(document.getElementById("root")).render(<Session />);
+// #planner is a separate entry. Switching reloads so neither side keeps the other's state.
+window.addEventListener("hashchange", () => window.location.reload());
+createRoot(document.getElementById("root")).render(
+  window.location.hash === "#planner" ? <PlanningApp /> : <Session />,
+);

@@ -21,3 +21,6 @@ for (const file of [
   );
 }
 fs.copyFileSync("aws/weather/provider.mjs", "aws/api/provider.mjs");
+// provider.mjs imports ./cities.mjs, so both deployment folders need it.
+for (const dir of ["aws/weather", "aws/api"])
+  fs.copyFileSync("src/planning/cities.js", dir + "/cities.mjs");

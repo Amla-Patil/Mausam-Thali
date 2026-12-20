@@ -1,0 +1,91 @@
+/* Scoped to the #planner entry. Colours come from styles.css and seasons.css. */
+.planner {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  max-width: 760px;
+  padding-bottom: 40px;
+}
+.planner button {
+  min-height: 44px;
+}
+.planner [aria-pressed="true"] {
+  background: var(--gold);
+  color: #143936;
+}
+.planner input:not([type="checkbox"]),
+.planner select {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+}
+.pcities,
+.ptabs,
+.pstep {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.ptabs button {
+  flex: 1;
+  padding-inline: 6px;
+}
+.pfields,
+.pstats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px;
+  margin: 10px 0;
+}
+.pstats dd {
+  margin: 0;
+  font: bold 22px Georgia;
+}
+.planner .pinline {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.pmeal {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 4px 10px;
+}
+.pmeal small {
+  grid-column: 1 / -1;
+}
+.pitem {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
+}
+.planner .pitem input[type="number"] {
+  width: 84px;
+}
+.planner progress {
+  width: 100%;
+}
+.psky,
+.psmog {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
+}
+.psky.dawn {
+  background: linear-gradient(#ffb47a33, transparent 60%);
+}
+.psky.dusk {
+  background: linear-gradient(#8a5cc733, #ff8a5c22 55%, transparent);
+}
+.psmog {
+  background: linear-gradient(transparent 20%, #9a8f7a);
+  opacity: 0.18;
+}
+.psmog.level2 {
+  opacity: 0.32;
+}

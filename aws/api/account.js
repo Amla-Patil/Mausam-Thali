@@ -46,7 +46,7 @@ export function validProfile(p) {
   if (
     b !== undefined &&
     (!exact(b, ["city", "age", "weight", "height"]) ||
-      b.city !== "Pune" ||
+      !["Pune", "Mumbai", "Delhi"].includes(b.city) ||
       !Number.isInteger(b.age) ||
       !between(b.age, 20, 120) ||
       !between(b.weight, 20, 400) ||

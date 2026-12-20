@@ -1,0 +1,168 @@
+# Implemented
+
+## This branch
+
+### Task 10: pre-deploy hardening and deploy guide (2026-12-20)
+
+- **DynamoDB timeouts:** get and put abort after 2 s in `aws/weather/index.js` and `aws/plan/cache.js`. A hung table costs about 4 s and the request still answers (tested with a stand-in SDK).
+- **Weather Lambda would not have started:** it `require`d ES modules, which Lambda disables by default. It now uses `import()` and has a `package.json`. Reproduced and checked with `node --no-experimental-require-module`.
+- **New:** `amplify.yml`, `Docs/DEPLOY_AND_MERGE.md` (deploy, smoke checks, merge runbook). No shared files changed.
+- **Checked:** core copy has no drift; `cfn-lint` on `planning-cloud.yaml` passes; `planning-cloud` 30, `planning-perf` 9, `planning-ui` 6, `npm test` 9, build. The smoke-check payloads work against the local routes.
+- **Trial merge** with Amla's `3d07adc` on a scratch copy: no conflicts, but five fixes are needed at merge; see the runbook.
+- **Not run:** `sam validate`, `sam build`, any AWS deploy, the Amplify build.
+
+### Task 9: performance, caching and failure tests (2026-12-20)
+
+`tests/planning-perf.mjs` (`node tests/planning-perf.mjs`, about 15 s, mostly three real timeouts). Median on the development machine (Windows, Node 26, mocked AWS and feeds):
+
+| Case | Median | Budget |
+| --- | --- | --- |
+| Cached `GET /weather` | 0.02 ms | 20 ms |
+| `POST /plan` plain / cached model | 0.4 ms | 150 / 200 ms |
+| `POST /plan` weekly budget | 6.6 ms | 500 ms |
+| `POST /plan` re-plan diff | 0.6 ms | 400 ms |
+| `POST /plan/substitute` rules | 0.04 ms | 50 ms |
+| 30 concurrent `/plan`, three cities | 12 ms | 4000 ms |
+| Open-Meteo / price / model timeouts | 5.5 / 5.0 / 4.0 s | |
+
+These say nothing about Lambda cold starts or network time.
+
+Fixed, all in `aws/plan/`:
+
+- Expired model results in DynamoDB were still served until TTL deletion.
+- One re-plan request could call the model twice.
+- A user with exclusions could trigger a new paid call every 5 minutes.
+- An object in place of a number or text in `/plan` input returned 500 instead of 400.
+
+### Task 8: exercise, sky scene and planner views (2026-12-20)
+
+| File | What it does |
+| --- | --- |
+| `src/planning/exercise.js` | Weather-aware routine, warm-up, cool-down and reasons |
+| `src/planning/scene.js`, `ui/WeatherScene.jsx` | Theme, dawn/day/dusk/night and smog over the existing canvas |
+| `src/planning/ui/` | `#planner` views and API client with on-device fallback |
+| `src/planning/substituteRules.js` | Substitution rules shared by the Lambda and the browser |
+| `src/planning/replan.js` | Applies exercise when a city is given |
+| `tests/planning-ui.cjs` | Views in jsdom against the built bundle (run `npm run build` first) |
+
+**Shared file edited:** `src/main.jsx` (import, hash check and reload, one footer link). No Vite config or `package.json` change.
+
+### Nova 2 Lite generation and Task 7: substitution and quantities (2026-12-20)
+
+| File | What it does |
+| --- | --- |
+| `aws/plan/bedrock.js` | Converse call with a forced tool, 4 s timeout, returns null on failure |
+| `aws/plan/guard.js` | Checks model ingredients and text |
+| `aws/plan/generate.js`, `substitute.js`, `cache.js` | Seasonal foods and festive recipe; food substitution; 24 h cache |
+| `aws/plan/index.js` | `POST /plan/substitute`; generated data in `POST /plan` |
+| `src/planning/` | Accept generated data; new `shoppingQuantities.js` |
+| `aws/planning-cloud.yaml` | Route, `BedrockModelId`, IAM, cache access, 15 s timeout |
+| `tests/planning-cloud.mjs` | Mocked-model, fallback, safety, substitute and quantity cases |
+
+No shared files changed. **Never run against real Bedrock, DynamoDB or SAM.**
+
+### Task 6: regional foods and Festival Mode (2026-12-20)
+
+| File | What it does |
+| --- | --- |
+| `src/planning/regionalFoods.js` | Illustrative availability by region and season; `regionFoods()`, `applyRegion()` |
+| `src/planning/festivals.js` | Seven festival menus; `allowedFestivals()`, `applyFestival()` |
+| `src/planning/replan.js`, `optimizer.js` | Apply both to plain and optimized plans; `festival` trigger and regional reasons in diffs |
+| `aws/plan/index.js` | Accepts all seven festivals and `previous.festival` |
+| `aws/plan/sync.cjs`, `aws/plan/core/` | Include the two new modules |
+| `tests/planning-cloud.mjs` | Availability, festival, safety, diff and route cases |
+
+No shared files changed. The app UI still offers only Sankranti and Lohri and has no city selector.
+
+### Task 5: budget and variety optimizer (2026-12-20)
+
+| File | What it does |
+| --- | --- |
+| `src/planning/optimizer.js` | `optimize()` and `varietyPenalty()`; candidates come from `buildPlan` |
+| `src/planning/replan.js` | `makePlan` uses the optimizer when a budget is set; price-driven swaps are attributed to price |
+| `aws/plan/sync.cjs`, `aws/plan/core/` | Include `optimizer.js` |
+| `tests/planning-cloud.mjs` | Budget, variety, safety, price-spike and route cases |
+
+No shared files changed. `aws/plan/index.js` needed no edit.
+
+### Task 4: re-planning and "what changed" (2026-12-20)
+
+| File | What it does |
+| --- | --- |
+| `src/planning/replan.js` | `makePlan()` (moved from the Lambda) and `replan()`: triggers, reasons and cost changes on top of `diffPlans` |
+| `aws/plan/index.js` | Optional `previous` in the request, `diff` in the response |
+| `aws/plan/sync.cjs`, `aws/plan/core/` | Include `replan.js` |
+| `tests/planning-cloud.mjs` | No-op, AQI, rain, temperature, price, city, date, suppressed and route cases |
+
+No shared files changed. The app's "What changed?" panel still uses `diffPlans` in the browser.
+
+### Task 3: standalone `/plan` Lambda (2026-12-20)
+
+| File | What it does |
+| --- | --- |
+| `aws/plan/index.js` | `route(event, deps)` and `handler` for `POST /plan`; validation, server-side safety, server-side prices |
+| `aws/plan/sync.cjs` | Copies the planner core into `aws/plan/core/`. Run before tests after editing `src/`, and before `sam build` |
+| `aws/plan/core/`, `aws/plan/package.json` | Generated copies (commit them) and ESM package file |
+| `aws/planning-cloud.yaml` | `PlanFunction`, `POST /plan`, `PricesApiUrl` parameter |
+| `tests/planning-cloud.mjs` | Three-city, 400, suppression, price and file-parity cases |
+
+No shared files changed. The frontend does not call this Lambda yet.
+
+### Task 2: three-city weather (2026-12-20)
+
+| File | What it does |
+| --- | --- |
+| `aws/weather/provider.mjs` | `forecast(now, request, city = "pune")`; adds humidity, rainfall, wind, PM2.5, PM10, `aqiAvailable` |
+| `aws/weather/index.js` | 30 min fresh cache, 3 h stale fallback, `route()` with 400/503, refresh of all cities |
+| `aws/planning-cloud.yaml` | Standalone stack: table, Lambda, `GET /weather`, 30 min schedule |
+| `aws/weather/cities.mjs`, `aws/api/cities.mjs` | Generated copies of `src/planning/cities.js` |
+| `aws/api/provider.mjs` | Generated copy of the provider |
+| `scripts/sync.cjs` (shared) | Copies `cities.js` to both folders |
+| `tests/weather.cjs` (shared) | Mock now matches the longer air-quality query |
+| `tests/planning-cloud.mjs` | Forecast, cache, route and schedule cases |
+
+`aws/template.yaml` is unchanged. It packages the same `weather/` folder, so it gets this code but keeps its 3 h schedule.
+
+### Task 1: integration adapters (2026-12-20)
+
+| File | What it does |
+| --- | --- |
+| `src/planning/cities.js` | Pune, Mumbai, Delhi: coordinates, region, time zone, festival ids; `getCity()` |
+| `src/planning/pricesAdapter.js` | `getPrices(city)` with 5 s timeout, validation and catalogue fallback |
+| `src/planning/safetyAdapter.js` | `toSafety(evaluation)`, fails closed |
+| `src/planning/mocks.js` | `mockPrices()`, `mockEvaluation()` for tests and standalone runs |
+| `tests/planning-cloud.mjs` | City, price and safety cases, including failures |
+
+Not wired into the app or any Lambda yet. No shared files changed.
+
+### Setup
+
+| File | Change |
+| --- | --- |
+| `CLAUDE.md` | New: branch working rules |
+| `Docs/PLAN_OVERVIEW.md`, `Docs/IMPLEMENTED.md`, `Docs/NEXT_STEPS.md` | New: tracking docs |
+| `.gitignore` (shared) | Added `graphify-out/` |
+
+## Inherited from `main` (`88795e1`)
+
+| Area | Paths |
+| --- | --- |
+| Weather Lambda and provider | `aws/weather/index.js`, `aws/weather/provider.mjs` |
+| Plan, agent, safety log, prices API | `aws/api/index.js`, `aws/api/prices.js` |
+| Planner and meal rules | `src/planner.js`, `src/mealRules.js`, `src/data.js` |
+| Budget, festivals, plan diff | `src/adapt.js` |
+| Weather classification and scenes | `src/conditions.js`, `src/Seasons.jsx`, `src/WeatherCanvas.jsx`, `src/weatherEngine.js` |
+| Shopping list | `src/shopping.js` |
+| App shell and screens | `src/main.jsx`, `src/Plans.jsx`, `src/Studio.jsx` |
+| Cloud | `aws/template.yaml`, `aws/local.cjs`, `scripts/sync.cjs` |
+
+## Test status
+
+2026-12-20, Windows, Node 26.14.0 (the README and Lambda runtime use Node 24).
+
+- `node tests/planning-cloud.mjs`: **pass**, 30 PASS lines; `node tests/planning-ui.cjs` passes 6; `node tests/planning-perf.mjs` passes 8 (not part of `npm test` until merge).
+- `aws/plan/` copied on its own outside the repo loads and answers.
+- Live Open-Meteo call for all three cities: 7 days each with the new fields.
+- `npm test`: **pass**, exit 0, 9 PASS lines.
+
+Not run: Python browser tests (`tests/*.py`), any AWS deployment, the DynamoDB adapter. `aws/planning-cloud.yaml` is not validated: `sam`, `cfn-lint` and `aws` are not installed here.
