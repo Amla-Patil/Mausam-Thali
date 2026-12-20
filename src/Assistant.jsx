@@ -1,3 +1,4 @@
+import { auditCleanup } from "./cleanup.js";
 import { useEffect, useRef, useState } from "react";
 import { useApp } from "./ui";
 import { API_BASE } from "./services.js";
@@ -29,6 +30,7 @@ async function remote(access, token, method, request) {
   if (!res.ok) throw Error();
   return res.json();
 }
+const removeGuestLog = (id) => remote(null, id, "DELETE");
 export function useAssistant(plan, access) {
   const [chat, setChat] = useState([]),
     [ai, setAi] = useState(false),
@@ -85,6 +87,7 @@ export function useAssistant(plan, access) {
     status,
     setStatus,
     deleteAudit,
+    guestJob: () => auditCleanup(session.current, removeGuestLog),
     clearChat,
     session,
   };

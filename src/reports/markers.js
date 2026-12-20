@@ -24,7 +24,7 @@ const interval = new RegExp(
   "i",
 );
 const measured = new RegExp(
-  "^(" + decimal + ")\\s*(?:[HL]\\s+)?([a-zμµ]+\\s*\\/\\s*[a-z]+)(?![a-z/])",
+  "^(" + decimal + ")\\s*(?:[HL]\\s+)?([a-zμµ]+\\s*\\/\\s*[a-z]+)(?![a-z/%µμ])",
   "i",
 );
 function parseRow(line) {
@@ -39,7 +39,7 @@ function parseRow(line) {
   if (i < 0) return;
   const match = indices[i];
   const row = {
-    text: line.text.slice(0, 400),
+    text: (line.original ?? line.text).slice(0, 400),
     source: line.source,
     page: line.page,
     confidence: Number.isFinite(line.confidence) ? line.confidence : null,
@@ -91,6 +91,7 @@ function parseRow(line) {
     .replace(interval, "")
     .replace(/(?:<=?|>=?|≤|≥)\s*\d+(?:\.\d+)?/g, "");
   if (
+    /^[\s]*[%/µμ]/.test(rest) ||
     /\d/.test(rest) ||
     /^[^\d]*-\s*\d/.test(text.slice(match.index + match[0].length)) ||
     /\b(?:previous|prior|historical)\b/i.test(text)
@@ -136,7 +137,7 @@ export function parseMarkers(lines) {
       return {
         value: null,
         warning: "Multiple entries. Check which result applies.",
-        rows: rows.slice(0, 5),
+        rows,
       };
     return { value: rows[0].value, warning: rows[0].warning, rows };
   });
@@ -163,6 +164,9 @@ export function visualLines(parts, source, page) {
     return {
       source,
       page,
+      x: band[0].x,
+      y: band[0].y,
+      height: band[0].height,
       text: band
         .sort((a, b) => a.x - b.x)
         .map((p) => p.text.trim())

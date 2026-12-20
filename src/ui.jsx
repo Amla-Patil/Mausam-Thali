@@ -48,7 +48,8 @@ export function Warning() {
       <h2>Please see a doctor soon</h2>
       {results.serious.map((i) => (
         <b key={i}>
-          {labs[i][0]} · {numbers[i]} {labs[i][1]} · {specialist(i, results)}
+          {labs[i][0]} · {results.stopValues[i] ?? numbers[i]} {labs[i][1]} ·{" "}
+          {specialist(i, results)}
         </b>
       ))}
       <p>

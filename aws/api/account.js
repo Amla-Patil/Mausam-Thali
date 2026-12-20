@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { validHealth } from "./core/healthSafety.js";
-import { foods, labs } from "./core/data.js";
+import { validDate, historyLabs as labs } from "./core/biomarkers.js";
+import { foods } from "./core/data.js";
 import { accountStore } from "./accountStore.js";
 
 export function accountOwner(event, env = process.env) {
@@ -88,14 +89,15 @@ function measurement(x) {
   if (
     !exact(x, ["confirmed", "date", "source", "measurements"]) ||
     x.confirmed !== true ||
-    typeof x.date !== "string" ||
-    !/^\d{4}-\d{2}-\d{2}$/.test(x.date) ||
-    !Number.isFinite(Date.parse(x.date)) ||
-    new Date(x.date).toISOString().slice(0, 10) !== x.date ||
-    x.date > new Date(Date.now() + 19800000).toISOString().slice(0, 10) ||
-    !["Manual", "CSV", "PDF.js", "Tesseract.js", "AWS Textract"].includes(
-      x.source,
-    )
+    !validDate(x.date) ||
+    ![
+      "Manual",
+      "CSV",
+      "Hybrid",
+      "PDF.js",
+      "Tesseract.js",
+      "AWS Textract",
+    ].includes(x.source)
   )
     return false;
   const m = x.measurements;

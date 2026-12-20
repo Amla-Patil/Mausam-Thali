@@ -50,7 +50,7 @@ export function Studio() {
     plan,
     options,
     basePlan,
-    demo,
+    demoCheck,
     safety,
     setOptions,
     results,
@@ -58,7 +58,7 @@ export function Studio() {
     remote,
     setRemote,
     profile,
-    numbers,
+    plannerValues,
     days,
     swaps,
   } = useApp();
@@ -77,21 +77,15 @@ export function Studio() {
   }
   const sum = weekCost(plan);
   async function verify() {
+    if (!demoCheck || !ready) return;
     setCloud("Checking…");
     try {
       const r = await request("/plan", {
         profile: {
           goal: profile.goal,
           diet: profile.diet,
-          health:
-            profile.health &&
-            Object.fromEntries(
-              Object.entries(profile.health).filter(
-                ([k]) => !["medications", "supplements"].includes(k),
-              ),
-            ),
         },
-        values: numbers,
+        values: plannerValues,
         days,
         options: {
           ...options,
@@ -256,11 +250,10 @@ export function Studio() {
             Enable API for fictional data only
           </label>
           <p>
-            Checking the plan sends confirmed values, ranges, restrictions,
-            health conditions, life stage, movement limitations and food
-            preferences and weather once.
+            Only unchanged fictional examples can be checked. Sample values,
+            plan preferences and weather are sent once.
           </p>
-          {remote && ready && demo && (
+          {remote && ready && demoCheck && (
             <button onClick={verify}>Check plan with API</button>
           )}{" "}
           {cloud}

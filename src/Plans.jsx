@@ -276,6 +276,12 @@ function Meals({ day = 0 }) {
               }
             </div>
             <small>{m.why}</small>
+            {!m.recipe && !m.ruleId.startsWith("festival.") && (
+              <small>
+                Base selection ·{" "}
+                {m.influences?.join(", ") || "General preferences and weather"}
+              </small>
+            )}
             <details className="ingredients">
               <summary>Ingredients · ≈ ₹{m.cost}</summary>
               <p>
@@ -344,7 +350,7 @@ function Movement({ day = 0 }) {
           {byName.Hemoglobin === "Low"
             ? "Low Hb · Keep it easy and rest if tired."
             : byName["Fasting glucose"] === "Missing"
-              ? "Chosen for today’s weather and your movement preferences."
+              ? "General movement · No fasting glucose result available."
               : "Glucose " +
                 byName["Fasting glucose"].toLowerCase() +
                 " · Regular movement supports glucose balance."}
@@ -374,7 +380,7 @@ function Movement({ day = 0 }) {
 
 export function Today() {
   const {
-    results: { flagged, byName, measured, complete },
+    results: { flagged, byName, wellness, measured },
     numbers,
   } = useApp();
   const tips = [
@@ -407,14 +413,25 @@ export function Today() {
               <h2>Report highlights</h2>
               <Link to="Report">Edit</Link>
             </div>
-            {!complete && (
-              <p>
-                Partial report · Only{" "}
-                {measured.map((i) => labs[i][0]).join(", ")} reviewed. Other
-                results are unknown.
-              </p>
+            {labs.some((_, i) => numbers[i] == null) && (
+              <small>
+                {wellness
+                  ? "General wellness"
+                  : measured.length
+                    ? "Partial report · " +
+                      measured.map((i) => labs[i][0]).join(", ")
+                    : "Informational results only"}
+                . Only confirmed results with planner rules are used. Missing
+                tests are unavailable, never assumed normal.
+              </small>
             )}
-            {(flagged.length ? flagged : measured.slice(0, 3)).map((i) => (
+            {(flagged.length
+              ? flagged
+              : labs
+                  .map((_, i) => i)
+                  .filter((i) => numbers[i] != null)
+                  .slice(0, 3)
+            ).map((i) => (
               <div className="row strip" key={i}>
                 <b>{labs[i][0]}</b>
                 <div className="tools">

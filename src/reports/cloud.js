@@ -49,7 +49,11 @@ export function cloudClient(
     )
       throw Error();
   }
-  async function run(file, kind, { signal, stage, consent, onTicket }) {
+  async function run(
+    file,
+    kind,
+    { signal, stage, consent, onTicket, pageCount },
+  ) {
     if (consent !== true || !base) throw Error();
     stage("Reading document · preparing private upload");
     const digest = await crypto.subtle.digest(
@@ -99,7 +103,18 @@ export function cloudClient(
         if (result.status === "processing") continue;
         if (result.status !== "complete" || !Array.isArray(result.lines))
           throw Error();
-        const pages = [...new Set(result.lines.map((l) => l.page))];
+        if (
+          !Number.isInteger(pageCount) ||
+          pageCount < 1 ||
+          pageCount > 10 ||
+          result.pageCount !== pageCount ||
+          result.lines.some(
+            (l) =>
+              !Number.isInteger(l.page) || l.page < 1 || l.page > pageCount,
+          )
+        )
+          throw Error();
+        const pages = Array.from({ length: pageCount }, (_, i) => i + 1);
         const lines = pages.flatMap((page) =>
           visualLines(
             result.lines.filter((l) => l.page === page),
@@ -107,7 +122,11 @@ export function cloudClient(
             page,
           ),
         );
-        return { source: "AWS Textract", lines };
+        return {
+          source: "AWS Textract",
+          lines,
+          pages: pages.map((page) => ({ page, source: "AWS Textract" })),
+        };
       }
       throw Error();
     } finally {

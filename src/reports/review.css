@@ -93,3 +93,11 @@
     color: var(--sub);
   }
 }
+
+.reportReview {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.reportReview select {
+  max-width: 100%;
+}

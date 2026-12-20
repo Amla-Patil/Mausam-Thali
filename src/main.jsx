@@ -1,3 +1,6 @@
+import { cleanupQueue } from "./cleanup.js";
+import { reviewComplete } from "./reports/document.js";
+import { blank, measurementsOf } from "./biomarkers.js";
 import { Account, History } from "./Account.jsx";
 import { useAccount } from "./useAccount.js";
 import { accessFor } from "./accountAuth.js";
@@ -15,7 +18,6 @@ import { useState, useEffect, useRef, useMemo } from "react";
 import { Context, Icon, Warning, Modal } from "./ui";
 import { Today, Move, Week } from "./Plans";
 import { Doctors, Profile, Report } from "./Health";
-import { reviewReady } from "./reports/markers.js";
 import { assess, buildPlan } from "./planner";
 import { sample } from "./data";
 import { fmt } from "./shopping";
@@ -95,7 +97,7 @@ function useForecast() {
   };
 }
 
-function App({ fresh, onReset, account }) {
+function App({ fresh, onReset, account, cleanup }) {
   const access = accessFor(account.user);
   const [savedDraft, setSavedDraft] = useState(null);
   const [page, setPage] = useState(
@@ -103,8 +105,9 @@ function App({ fresh, onReset, account }) {
   );
   const [profile, setProfile] = useState(fresh ? empty : initial);
   const [report, setReport] = useState({
-    numbers: fresh ? Array(6).fill(null) : sample,
+    numbers: fresh ? blank() : sample,
     confirmed: !fresh,
+    fixture: !fresh,
     demo: !fresh,
   });
 
@@ -202,20 +205,58 @@ function App({ fresh, onReset, account }) {
       c.abort();
     };
   }, []);
+  const importer = useReportImport(draft, setOptions, access);
+  const [previous, setPrevious] = useState([]);
+  const [testDate, setTestDate] = useState("");
+  const [added, setAdded] = useState([]);
+  const [reviewed, setReviewed] = useState({});
+  const [personal, setPersonal] = useState(fresh);
+  const [expanded, setExpanded] = useState(false);
+  const visible = numbers.flatMap((v, i) =>
+    v != null || importer.review?.fields[i]?.rows.length || added.includes(i)
+      ? [i]
+      : [],
+  );
+  const unresolved =
+    !!(importer.issue && !importer.review) ||
+    !reviewComplete(importer.review, numbers, reviewed) ||
+    added.some((i) => numbers[i] == null);
+  const current = { date: testDate, measurements: measurementsOf(numbers) };
+  const plannerValues = useMemo(
+    () =>
+      report.wellness
+        ? { wellness: true }
+        : {
+            reports: [
+              ...previous.map((x) => x.record),
+              { date: testDate, measurements: measurementsOf(numbers) },
+            ],
+          },
+    [report, testDate, previous],
+  );
   const results = useMemo(
-    () => assess(numbers, options.ranges),
-    [numbers, options.ranges],
+    () => assess(plannerValues, options.ranges),
+    [plannerValues, options.ranges],
   );
   const source =
     smog || cold || scenario !== "forecast" || preview !== null
       ? "Simulation"
       : feed.source;
-  const importer = useReportImport(draft, setOptions, access);
+
   const busy = !!importer.stage;
   const basePlan = useMemo(() => {
-    if (!confirmed || busy) return [];
-    return buildPlan(profile, numbers, days, swaps, options);
-  }, [confirmed, busy, profile, numbers, days, swaps, options]);
+    if (!confirmed || busy || unresolved) return [];
+    return buildPlan(profile, plannerValues, days, swaps, options);
+  }, [
+    confirmed,
+    busy,
+    unresolved,
+    profile,
+    plannerValues,
+    days,
+    swaps,
+    options,
+  ]);
   const plan = useMemo(
     () =>
       applyRecipes(
@@ -237,21 +278,28 @@ function App({ fresh, onReset, account }) {
     heading.current?.focus({ preventScroll: true });
   }, [page]);
   function draft(numbers, demo = false, note = "") {
-    if (demo) setOptions((o) => ({ ...o, ranges: [] }));
-    setReport({ numbers, confirmed: false, demo });
-    setMessage(note);
+    if (numbers.every((v) => v === null) && !demo && note === "import") {
+      setAdded([]);
+      setTestDate("");
+      setReviewed({});
+      setExpanded(false);
+    }
+    if (demo && note) {
+      setTestDate("");
+      setReviewed({});
+      setExpanded(false);
+      setAdded([]);
+      setOptions((o) => ({ ...o, ranges: [] }));
+    }
+    setReport({ numbers, confirmed: false, demo, fixture: demo && !!note });
+    setMessage(note === "import" ? "" : note);
     setChecked(new Set());
     setSwaps({});
     setPicks({});
     setDay(0);
   }
   function confirm() {
-    if (
-      !results.ready ||
-      busy ||
-      !reviewReady(importer.review?.fields, numbers)
-    )
-      return;
+    if (!results.ready || busy || unresolved || report.wellness) return;
     importer.release();
     setReport({ ...report, confirmed: true });
     setMessage("");
@@ -325,15 +373,101 @@ function App({ fresh, onReset, account }) {
         }));
         setSavedDraft(null);
       }
+      setPersonal(true);
+      if (demo) {
+        importer.reset();
+        setAdded([]);
+        setExpanded(false);
+        setReviewed({});
+        setTestDate("");
+        draft(
+          blank(),
+          false,
+          "Sample results cleared. Enter your results or continue without a report.",
+        );
+      }
       setProfile(p);
       setChecked(new Set());
       setSwaps({});
       setPicks({});
       setPage("Report");
     },
-    numbers,
+    numbers: results.numbers,
+    editNumbers: numbers,
+    plannerValues,
+    visible,
+    expanded,
+    setExpanded,
+    personal,
+    previous,
+    unresolved,
+    reviewed,
+    setReviewed,
+    testDate,
+    changeDate: (date) => {
+      setTestDate(date);
+      draft(numbers, demo);
+    },
+    addTest: (i) => {
+      setAdded((a) => [...a, i]);
+      draft(
+        [...blank()].map((_, j) => numbers[j] ?? null),
+        demo,
+      );
+    },
+    clearReports: () => {
+      setPrevious([]);
+      setTestDate("");
+      setAdded([]);
+      setReviewed({});
+      setExpanded(false);
+      importer.clear();
+    },
+    wellness: () => {
+      if (
+        !visible.length &&
+        !previous.length &&
+        !importer.review &&
+        !busy &&
+        !importer.issue
+      ) {
+        setReport({
+          numbers: blank(),
+          wellness: true,
+          confirmed: true,
+          demo: false,
+        });
+        setPage("Today");
+      }
+    },
+    appendReport: () => {
+      if (
+        !confirmed ||
+        demo ||
+        !testDate ||
+        !visible.length ||
+        previous.length >= 11 ||
+        results.serious.length
+      )
+        return;
+      setPrevious([
+        ...previous,
+        {
+          record: current,
+          label: importer.review?.documentName || "Manual",
+          unknown: importer.review?.unknown,
+        },
+      ]);
+      setAdded([]);
+      setTestDate("");
+      setReviewed({});
+      setExpanded(false);
+      importer.reset();
+      draft(blank());
+    },
     confirmed,
     demo,
+    demoCheck: demo && report.fixture && !personal && !account.user,
     results,
     draft,
     importer,
@@ -424,7 +558,9 @@ function App({ fresh, onReset, account }) {
                 {demo
                   ? "Sample report"
                   : confirmed
-                    ? "Confirmed report"
+                    ? report.wellness
+                      ? "General wellness"
+                      : "Confirmed report"
                     : "Review report"}
               </button>
               <button
@@ -497,8 +633,10 @@ function App({ fresh, onReset, account }) {
                       title: "Delete my data?",
                       body: "Clear this tab’s profile, report and shopping list. Cloud cleanup is requested if needed. Textract retains results for seven days. Optional decision logs expire after 24 hours.",
                       action: () => {
-                        void studio.deleteAudit();
-                        importer.clear();
+                        void cleanup.add(
+                          studio.guestJob(),
+                          importer.guestJob(),
+                        );
                         onReset();
                       },
                     })
@@ -515,14 +653,53 @@ function App({ fresh, onReset, account }) {
 // Remounting discards all personal state and isolates late async responses.
 function Session() {
   const account = useAccount();
+  const [status, setStatus] = useState("");
+  const [cleanup] = useState(() => cleanupQueue(setStatus));
+  if (account.deleting)
+    return (
+      <main className="card" role="status">
+        {account.deleting === "pending" ? (
+          "Local data cleared. Waiting for cloud deletion…"
+        ) : (
+          <>
+            Cloud deletion unconfirmed. Reconnect and retry for this account.
+            <button onClick={account.erase}>Retry account deletion</button>
+            <button onClick={() => account.leave(false)}>
+              Clear session without confirming deletion
+            </button>
+          </>
+        )}
+      </main>
+    );
   if (account.loading) return <main role="status">Verifying sign-in…</main>;
   return (
-    <App
-      key={account.revision}
-      fresh={account.revision > 0}
-      account={account}
-      onReset={account.reset}
-    />
+    <>
+      {!account.user && status && (
+        <section className="card" role="status">
+          {status === "pending" ? (
+            "Local data cleared. Cloud deletion is pending."
+          ) : status === "failed" ? (
+            <>
+              Local data cleared. Cloud deletion unconfirmed. Reconnect and
+              retry before closing this tab.{" "}
+              <button onClick={cleanup.retry}>Retry cloud deletion</button>
+            </>
+          ) : (
+            <>
+              Cloud deletion confirmed.{" "}
+              <button onClick={() => setStatus("")}>Dismiss</button>
+            </>
+          )}
+        </section>
+      )}
+      <App
+        cleanup={cleanup}
+        key={account.revision}
+        fresh={account.revision > 0}
+        account={account}
+        onReset={account.reset}
+      />
+    </>
   );
 }
 createRoot(document.getElementById("root")).render(<Session />);

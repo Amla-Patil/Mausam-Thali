@@ -106,13 +106,15 @@ export async function handle(event, io, enabled = false) {
     }
     if (method !== "GET" || match[2] || !record.job) return reply(409);
     const lines = [];
-    let token;
+    let token, pageCount;
     for (let i = 0; i < 40; i++) {
       const result = await io.poll(record.job, token);
       if (result.JobStatus === "IN_PROGRESS")
         return reply(202, { status: "processing" });
       if (result.JobStatus !== "SUCCEEDED") return reply(502);
       pageLimit(result.DocumentMetadata?.Pages);
+      pageCount ??= result.DocumentMetadata.Pages;
+      if (result.DocumentMetadata.Pages !== pageCount) return reply(422);
       for (const b of result.Blocks ?? []) {
         if (b.BlockType !== "LINE" || !b.Text) continue;
         const box = b.Geometry?.BoundingBox;
@@ -130,7 +132,7 @@ export async function handle(event, io, enabled = false) {
       token = result.NextToken;
       if (!token) {
         if ((await io.read(key))?.job !== record.job) return reply(404);
-        return reply(200, { status: "complete", lines });
+        return reply(200, { status: "complete", pageCount, lines });
       }
     }
     return reply(422);
