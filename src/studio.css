@@ -114,3 +114,7 @@
 .assistant .bubble p {
   margin: 8px 0;
 }
+.assistant form button {
+  flex: none;
+  white-space: nowrap;
+}
