@@ -24,6 +24,7 @@ export function shoppingList(
   plan,
   {
     household = 1,
+    leftovers = {},
     quantities = {},
     pantry = {},
     purchased = [],
@@ -32,9 +33,21 @@ export function shoppingList(
 ) {
   if (!Number.isInteger(household) || household < 1 || household > 10)
     throw new RangeError("Invalid household");
-  const planned = new Map(
-    shoppingCart(plan).map((x) => [x.name, x.grams * household]),
-  );
+  const batches = plan.map((day, i) => ({
+    meals: day.meals.map((meal) => {
+      const count = leftovers[i + "-" + meal.key] ?? 0;
+      if (!Number.isInteger(count) || count < 0 || count > household)
+        throw new RangeError("Invalid leftover count");
+      return {
+        ...meal,
+        weights: meal.items.map(
+          (name, j) =>
+            (meal.weights?.[j] ?? gramsFor(name)) * (household - count),
+        ),
+      };
+    }),
+  }));
+  const planned = new Map(shoppingCart(batches).map((x) => [x.name, x.grams]));
   const bought = new Set(purchased);
   const names = new Set([
     ...planned.keys(),

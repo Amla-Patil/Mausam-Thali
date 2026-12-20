@@ -10,6 +10,7 @@ export default function Shopping({
 }) {
   const { quantities, pantry, purchased } = cart;
   const list = shoppingList(plan, {
+    leftovers: cart.leftovers,
     household,
     quantities,
     pantry,

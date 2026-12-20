@@ -5,7 +5,13 @@ import { assess } from "../../planner.js";
 import { sample } from "../../data.js";
 import { cities } from "../cities.js";
 import { allowedFestivals } from "../festivals.js";
-import { accept, emptyHistory, undo, undoBlocker } from "../history.js";
+import {
+  validPlan,
+  accept,
+  emptyHistory,
+  undo,
+  undoBlocker,
+} from "../history.js";
 import { getPrices } from "../pricesAdapter.js";
 import { lockKey, lockOf } from "../replan.js";
 import { BASE, loadWeather, requestPlan } from "./api.js";
@@ -34,6 +40,7 @@ export default function PlanningApp() {
     festival: "",
     budget: 0,
     household: 1,
+    activeMinutes: 0,
   });
   const [rawFeed, setFeed] = useState(null);
   const [history, setHistory] = useState(emptyHistory);
@@ -93,15 +100,17 @@ export default function PlanningApp() {
     };
   }, [city, version]);
 
-  const { diet, goal, report, restricted, festival, budget } = settings;
+  const { diet, goal, report, restricted, festival, budget, activeMinutes } =
+    settings;
   const excluded = exclude.join();
   const perPerson = budget ? budget / settings.household : 0;
   const basket = JSON.stringify(
     result?.plan?.map((d) => d.meals.map((m) => [m.items, m.weights])),
   );
   useEffect(
-    () => setCart((c) => ({ ...c, quantities: {}, purchased: [] })),
-    [basket, settings.household, city],
+    () =>
+      setCart((c) => ({ ...c, quantities: {}, purchased: [], leftovers: {} })),
+    [basket, settings.household, city, feed?.days[0]?.date],
   );
 
   useEffect(() => {
@@ -119,6 +128,7 @@ export default function PlanningApp() {
       days: feed.days,
       options: {
         budget: perPerson,
+        activeMinutes,
         festival,
         exclude: excluded ? excluded.split(",") : [],
       },
@@ -174,6 +184,7 @@ export default function PlanningApp() {
     restricted,
     festival,
     perPerson,
+    activeMinutes,
     invalid,
     excluded,
     locks,
@@ -198,6 +209,14 @@ export default function PlanningApp() {
   const ready = feed?.city === city && result?.city === city;
   // A health declaration hides a plan at once, without waiting for the next answer.
   const blocked = restricted || result?.suppressed;
+  const pendingRules =
+    !blocked &&
+    ready &&
+    !validPlan(result.plan, {
+      diet,
+      exclude,
+      flagged: assess(reports[report][1]).flagged.length > 0,
+    });
 
   const blocker =
     ready &&
@@ -314,6 +333,23 @@ export default function PlanningApp() {
             </select>
           </label>
           <label>
+            Active prep per meal
+            <select
+              name="prep"
+              value={activeMinutes}
+              onChange={(e) =>
+                update({ activeMinutes: Number(e.target.value) })
+              }
+            >
+              <option value="0">No preference</option>
+              {[10, 15, 20, 30].map((n) => (
+                <option value={n} key={n}>
+                  {n} min target
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
             Foods to avoid
             <input
               aria-invalid={invalid}
@@ -355,7 +391,7 @@ export default function PlanningApp() {
               ". Use exact catalogue names."
             : "Choose up to ten exclusions."}
         </p>
-      ) : !ready ? (
+      ) : !ready || pendingRules ? (
         <p className="card" role="status">
           Loading {city}…
         </p>
@@ -378,6 +414,15 @@ export default function PlanningApp() {
       ) : tab === "Meals" ? (
         <Meals
           result={result}
+          leftovers={cart.leftovers || {}}
+          setLeftovers={(key, count) =>
+            setCart((c) => ({
+              ...c,
+              quantities: {},
+              purchased: [],
+              leftovers: { ...c.leftovers, [key]: count },
+            }))
+          }
           settings={{ ...settings, exclude }}
           update={update}
           city={city}

@@ -1,3 +1,4 @@
+import { activeMinutes } from "./prep.js";
 // Weekly budget and variety optimizer. Every candidate meal comes from the core
 // planner, so diet, exclusions and festival rules apply without being copied here.
 import { buildPlan } from "../planner.js";
@@ -65,6 +66,19 @@ export function optimize({
     )
     .map(([, n]) => n);
   const beforeCost = total(base);
+  // Preserve the original wherever it fits. A lock or exclusion can leave
+  // no faster option, so report the overrun instead of dropping the meal.
+  const target = options.activeMinutes;
+  if (target)
+    for (const n of editable) {
+      if (activeMinutes(base[n]) <= target) continue;
+      for (const list of candidates) {
+        if (activeMinutes(list[n]) < activeMinutes(chosen[n]))
+          chosen[n] = list[n];
+        if (activeMinutes(chosen[n]) <= target) break;
+      }
+    }
+  const preferred = [...chosen];
 
   // The best single swap by score, or null when no swap qualifies.
   function best(score) {
@@ -75,6 +89,11 @@ export function optimize({
       for (const list of candidates) {
         const meal = list[n],
           current = chosen[n];
+        if (
+          target &&
+          activeMinutes(meal) > Math.max(target, activeMinutes(preferred[n]))
+        )
+          continue;
         if (meal.name === current.name && meal.cost === current.cost) continue;
         chosen[n] = meal;
         const value = score({
@@ -92,34 +111,35 @@ export function optimize({
   const apply = (score) => {
     for (let move; (move = best(score));) chosen[move.n] = move.meal;
   };
-  // 1. Fit the budget, giving up as little variety per rupee as possible.
-  apply(({ saving, worse, before }) =>
-    before > budget && saving > 0 ? saving / (1 + Math.max(0, worse)) : null,
-  );
-  // 2. Add variety without exceeding the budget, or today's cost if unreachable.
-  apply(({ saving, worse, cost, before }) =>
-    worse < 0 && cost <= Math.max(budget, before)
-      ? -worse * 100000 + saving
-      : null,
-  );
-  // 3. Undo swaps that no longer earn their place.
-  for (let undone = true; undone;) {
-    undone = false;
-    for (const n of editable) {
-      if (chosen[n] === base[n]) continue;
-      const current = chosen[n],
-        cost = total(chosen),
-        penalty = varietyPenalty(chosen);
-      chosen[n] = base[n];
-      if (
-        total(chosen) <= Math.max(budget, cost) &&
-        varietyPenalty(chosen) <= penalty
-      )
-        undone = true;
-      else chosen[n] = current;
+  if (budget > 0) {
+    // 1. Fit the budget, giving up as little variety per rupee as possible.
+    apply(({ saving, worse, before }) =>
+      before > budget && saving > 0 ? saving / (1 + Math.max(0, worse)) : null,
+    );
+    // 2. Add variety without exceeding the budget, or today's cost if unreachable.
+    apply(({ saving, worse, cost, before }) =>
+      worse < 0 && cost <= Math.max(budget, before)
+        ? -worse * 100000 + saving
+        : null,
+    );
+    // 3. Undo swaps that no longer earn their place.
+    for (let undone = true; undone;) {
+      undone = false;
+      for (const n of editable) {
+        if (chosen[n] === preferred[n]) continue;
+        const current = chosen[n],
+          cost = total(chosen),
+          penalty = varietyPenalty(chosen);
+        chosen[n] = preferred[n];
+        if (
+          total(chosen) <= Math.max(budget, cost) &&
+          varietyPenalty(chosen) <= penalty
+        )
+          undone = true;
+        else chosen[n] = current;
+      }
     }
   }
-
   const afterCost = total(chosen);
   const changes = [];
   const plan = plans[0].map((d, day) => ({
@@ -129,16 +149,22 @@ export function optimize({
       if (meal === original) return original;
       const saving = original.cost - meal.cost;
       const cheaper = saving > 0 && beforeCost > budget;
-      const reason = cheaper
-        ? "Saves ₹" +
-          saving +
-          (afterCost <= budget ? " to fit" : " toward") +
-          " your weekly budget"
-        : saving > 0
-          ? "Adds variety and saves ₹" + saving
-          : saving < 0
-            ? "Adds variety for ₹" + -saving + " more, within budget"
-            : "Adds variety at the same cost";
+      const faster =
+        target &&
+        activeMinutes(original) > target &&
+        activeMinutes(meal) < activeMinutes(original);
+      const reason = faster
+        ? "Less active prep time"
+        : cheaper
+          ? "Saves ₹" +
+            saving +
+            (afterCost <= budget ? " to fit" : " toward") +
+            " your weekly budget"
+          : saving > 0
+            ? "Adds variety and saves ₹" + saving
+            : saving < 0
+              ? "Adds variety for ₹" + -saving + " more, within budget"
+              : "Adds variety at the same cost";
       changes.push({
         day,
         slot: meal.key,
@@ -149,8 +175,17 @@ export function optimize({
       });
       return {
         ...meal,
-        ruleId: cheaper ? "budget.lower" : "variety.swap",
-        why: (cheaper ? "Lower cost · " : "More variety · ") + meal.why,
+        ruleId: faster
+          ? "time.shorter"
+          : cheaper
+            ? "budget.lower"
+            : "variety.swap",
+        why:
+          (faster
+            ? "Shorter prep · "
+            : cheaper
+              ? "Lower cost · "
+              : "More variety · ") + meal.why,
       };
     }),
   }));
@@ -161,7 +196,7 @@ export function optimize({
       budgetTarget: budget,
       beforeCost,
       afterCost,
-      withinBudget: weekCost(plan) <= budget,
+      withinBudget: !budget || weekCost(plan) <= budget,
       varietyScore: Math.max(0, 100 - varietyPenalty(chosen)),
       swaps: changes,
     },

@@ -129,6 +129,7 @@ function valid(body) {
       "priceStatus",
       "nutritionFoods",
       "budget",
+      "activeMinutes",
       "festival",
       "exclude",
       "ranges",
@@ -140,6 +141,7 @@ function valid(body) {
         [0, 6].includes(options.ranges.length) &&
         options.ranges.every((r) => Array.isArray(r) && r.length === 2))) &&
     validFestival(options.festival) &&
+    [0,10,15,20,30].includes(options.activeMinutes ?? 0) &&
     Number.isFinite(options.budget ?? 0) &&
     (options.prices === undefined || validPrices(options.prices)) &&
     assess(values, options.ranges).ready

@@ -59,6 +59,18 @@ with sync_playwright() as p:
             expect(page.locator(".hero")).to_contain_text("Mumbai")
             expect(page.locator(".hero")).to_contain_text("Open-Meteo")
             assert requests[-1]=="Mumbai" and 200 in plans, (requests,plans)
+            page.get_by_text("Demo profile and report",exact=True).click()
+            page.locator("select[name=household]").select_option("3")
+            page.locator("select[name=prep]").select_option("15")
+            page.get_by_role("button",name="Meals",exact=True).click()
+            expect(page.get_by_text("Planned: API",exact=False)).to_be_visible()
+            page.get_by_label("Breakfast leftover portions").select_option("2")
+            page.get_by_role("button",name="Shopping",exact=True).click()
+            expect(page.get_by_text("3 serving(s)",exact=False)).to_be_visible()
+            page.get_by_label("Foods to avoid").fill("unknown-ingredient")
+            expect(page.get_by_role("alert")).to_contain_text("Planning paused")
+            assert page.locator(".pitem").count()==0
+            assert all(code==200 for code in plans),plans
         else:
             assert not page.locator(".demoTools").evaluate("d=>d.open")
             page.locator(".demoTools summary").click()

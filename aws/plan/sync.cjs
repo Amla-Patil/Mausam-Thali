@@ -21,6 +21,7 @@ const files = [
     "planning/safetyAdapter.js",
     "planning/replan.js",
     "planning/optimizer.js",
+    "planning/prep.js",
     "planning/regionalFoods.js",
     "planning/festivals.js",
     "planning/exercise.js",

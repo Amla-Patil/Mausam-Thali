@@ -115,7 +115,7 @@ export function makePlan({
   }
   // A weekly budget switches to the optimizer. Otherwise the core plan as is.
   const { plan, optimization } =
-    safe.budget > 0
+    safe.budget > 0 || safe.activeMinutes
       ? optimize({
           profile,
           values,

@@ -1,3 +1,4 @@
+import { activeMinutes } from "../prep.js";
 import { useState } from "react";
 import { foods } from "../../data.js";
 import { allowedFestivals, festivalMenus } from "../festivals.js";
@@ -104,6 +105,8 @@ export default function Meals({
   canUndo,
   undoHint,
   onUndo,
+  leftovers,
+  setLeftovers,
 }) {
   const { plan, diff, festival, optimization, seasonal, fetchedAt } = result;
   const locked = plan.reduce(
@@ -166,7 +169,13 @@ export default function Meals({
             <small>{festival.recipe.nutritionNote}</small>
           </details>
         )}
-        {optimization && (
+        {settings.activeMinutes > 0 && (
+          <small>
+            Hands-on estimates assume pre-cooked grains and pulses. Allow extra
+            time for soaking and safe cooking. Meals over target are marked.
+          </small>
+        )}
+        {optimization && settings.budget > 0 && (
           <p role="status">
             ₹{optimization.afterCost} per person this week, was ₹
             {optimization.beforeCost}.{" "}
@@ -210,7 +219,7 @@ export default function Meals({
               : "Sample weather. "}
             Checked: diet and exclusions on all 28 meals; {locked} locked meals
             kept
-            {optimization
+            {optimization && settings.budget
               ? optimization.withinBudget
                 ? "; within budget"
                 : "; over budget"
@@ -255,6 +264,11 @@ export default function Meals({
             ))}
           </ul>
         )}
+        <small>
+          Count only safely stored portions of the same dish with matching
+          ingredients. Updating leftovers recalculates shopping and clears
+          manual purchases.
+        </small>
         {plan[day].meals.map((m) => (
           <article key={m.key} className="pmeal">
             <strong>
@@ -263,6 +277,26 @@ export default function Meals({
             <span>₹{m.cost} / person</span>
             <small>{m.items.join(", ")}</small>
             <small>{m.why}</small>
+            <small>
+              About {activeMinutes(m)} min active prep{" "}
+              {settings.activeMinutes > 0 &&
+                activeMinutes(m) > settings.activeMinutes &&
+                " · Over target"}
+            </small>
+            <label>
+              Leftover portions
+              <select
+                aria-label={m.key + " leftover portions"}
+                value={leftovers[day + "-" + m.key] || 0}
+                onChange={(e) =>
+                  setLeftovers(day + "-" + m.key, Number(e.target.value))
+                }
+              >
+                {Array.from({ length: settings.household + 1 }, (_, i) => (
+                  <option key={i}>{i}</option>
+                ))}
+              </select>
+            </label>
             <button
               type="button"
               aria-pressed={lockKey(date, m.key) in locks}
