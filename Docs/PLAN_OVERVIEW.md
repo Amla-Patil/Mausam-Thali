@@ -1,0 +1,95 @@
+# Plan overview: Dynamic Planning, Optimization, Live Data & Cloud Deployment
+
+Branch `feature/dynamic-planning-cloud`. Teammate branch: `feature/ai-health-infrastructure` (Amla). Both merge into `main` at the end.
+
+## Scope
+
+| Item | On `main` today | Work |
+| --- | --- | --- |
+| Cities: Pune, Mumbai, Delhi | Pune only, hard-coded | New |
+| Regional and seasonal food availability | One winter catalogue | New |
+| Weather refresh into DynamoDB every 30 min | Cache with 3 h schedule | Extend |
+| Re-plan when weather, AQI or prices change, showing what changed | UI recomputes; `diffPlans` exists | Extend |
+| Cost and variety optimization | Largest-saving-first budget swaps | Extend |
+| Festival Mode with regional festivals | Sankranti, Lohri | Extend |
+| Bedrock pantry and meal substitutions | None | New |
+| Weather and time-of-day animations | Seasonal scenes and canvas | Extend |
+| Weather-based exercise recommendations | Indoor/outdoor routine choice | Extend |
+| Shopping list quantity management | ±50 g and remove | Extend |
+| API performance, caching and failure tests | Weather cache tests | New |
+| AWS deployment | SAM template, not verified in cloud | Extend and verify |
+
+**Not ours:** chatbot/Strands agent, Textract OCR, doctor recommendations, Agmarknet scraping, clinical safety rules, `/agent`, `/reports`, `/prices`, `/safety-log`.
+
+## Folder layout
+
+| Path | Contents |
+| --- | --- |
+| `aws/weather/` | City support, 30 min refresh. `forecast(now, request, city = "pune")` stays backward compatible |
+| `aws/plan/` | New Lambda for `POST /plan` and `POST /plan/substitute`; its own `sync.cjs` copies the planner core |
+| `aws/planning-cloud.yaml` | Standalone SAM stack, folded into `aws/template.yaml` at merge |
+| `src/planning/` | Adapters, mocks, city/food/festival data, optimizer |
+| `tests/planning-cloud.mjs` | Run with `node tests/planning-cloud.mjs` |
+| `Docs/` | All documentation |
+
+None of the new paths exist yet.
+
+## API contracts (target)
+
+### `GET /weather?city=pune|mumbai|delhi`
+
+Default `pune`.
+
+```json
+{ "city": "Pune", "scale": "US AQI", "fetchedAt": "ISO-8601", "stale": false,
+  "days": [ { "date": "YYYY-MM-DD", "sunrise": "HH:MM", "sunset": "HH:MM",
+              "temp": 22, "code": 0, "aqi": 80,
+              "hours": [ { "temp": 22, "code": 0, "aqi": 80 } ] } ] }
+```
+
+7 days, 24 hours each, `aqi` may be `null`. Fresh under 30 min. If the provider fails, serve cache up to 3 h old with `stale: true` (the client rejects anything older). Unknown city: 400. Nothing usable: 503.
+
+### `POST /plan`
+
+Same request and response as `main`, so existing clients keep working.
+
+```json
+{ "confirmed": true, "values": [11.2, 16, 380, 146, 92, 2.5],
+  "profile": { "diet": "Veg", "goal": "General health", "city": "Pune" },
+  "days": ["7 weather days"], "swaps": {}, "options": {} }
+```
+
+Response: `{ "plan": [], "suppressed": false, "review": [] }` (`review` only when suppressed). Invalid input: 400.
+
+### `POST /plan/substitute`
+
+```json
+{ "confirmed": true, "values": [11.2, 16, 380, 146, 92, 2.5], "food": "Paneer",
+  "pantry": ["Moong"], "profile": { "diet": "Veg", "goal": "General health", "city": "Pune" },
+  "safety": { "safetyBlocked": false, "blockedFoods": [], "holdMovement": false } }
+```
+
+Response: `{ "substitute": "Moong", "source": "bedrock" }`, or `"rules"`, or `substitute: null`.
+
+- Food names must be catalogue keys. No free text reaches the model.
+- The server filters candidates by diet and blocked foods first. Bedrock may only pick from that list; anything else falls back to rules.
+- The client's `safety` can only add restrictions. The server runs its own report checks.
+
+## Expected from Amla's branch at merge
+
+Read from `origin/feature/ai-health-infrastructure` at `3d07adc`. Each gets an adapter and a local mock in `src/planning/`.
+
+| Input | Shape | Adapter rule |
+| --- | --- | --- |
+| `GET /prices` | `{source, status: "live"\|"cached"\|"estimate", prices: {Food: {date, rate, marketCount, unitAssumed}}, records, fetchedAt, expiresAt}`; `rate` is INR/kg | Expired or invalid: catalogue estimates |
+| User profile | `{diet, goal, city, age, weight, height, health}` | `city` must allow all three |
+| Confirmed markers | `confirmed === true` and six numbers in `labs` order (`src/data.js`) | Anything else: no plan |
+| Safety | `evaluateHealth(health, diet, exclude)` returns `{paused, blocked: Set, holdMovement, reasons}` | Map to `{safetyBlocked: paused, blockedFoods: [...blocked], holdMovement}` |
+
+**`safetyBlocked` does not exist on Amla's branch.** It is this branch's internal name for `paused`. Missing or malformed safety data counts as blocked.
+
+### Changes we need in Amla's code
+
+- `GET /prices?city=` for Mumbai and Delhi (it filters to Pune district today).
+- `validProfile` (`aws/api/account.js`) accepts only `city: "Pune"`.
+- Her `/plan` validator rejects unknown keys in the body, `profile` and `options`; any new field needs adding there.

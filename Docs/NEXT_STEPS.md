@@ -1,0 +1,26 @@
+# Next steps
+
+## Tasks, in order
+
+- [ ] 1. Adapters, mocks and test harness (`src/planning/`, `tests/planning-cloud.mjs`)
+- [ ] 2. City support, 30 min refresh, stale fallback (`aws/weather/`)
+- [ ] 3. `/plan` Lambda and standalone stack (`aws/plan/`, `aws/planning-cloud.yaml`)
+- [ ] 4. Re-plan on weather, AQI or price change, with "what changed"
+- [ ] 5. Cost and variety optimizer
+- [ ] 6. Regional and seasonal foods, regional festivals
+- [ ] 7. Pantry substitution (Bedrock with rules fallback) and quantity management
+- [ ] 8. Exercise recommendations and animations
+- [ ] 9. Performance, caching and failure tests
+- [ ] 10. Deploy to AWS and verify (needs an account and approval for billable resources)
+
+## Merge checklist
+
+- [ ] Merge `feature/ai-health-infrastructure` into `main` first
+- [ ] Merge `main` into this branch (no rebase: the branch is already on the remote)
+- [ ] Move the `POST /plan` route to `aws/plan/`, keeping all of Amla's input validation, rate limits and health checks
+- [ ] Fold `aws/planning-cloud.yaml` into `aws/template.yaml`
+- [ ] Accept all three cities in `validProfile`, price filtering and `src/services.js`
+- [ ] Replace mocks with her `/prices`, profile, markers and `evaluateHealth()`
+- [ ] Add `node tests/planning-cloud.mjs` to `npm test`
+- [ ] Reconcile Amla's meal swap and recipe features with pantry substitution
+- [ ] Run `npm test` with both branches' tests, then check the UI by hand
