@@ -69,3 +69,7 @@
   font-size: 0.88rem;
   margin: 0;
 }
+.pills .primary {
+  background: var(--gold);
+  color: #143936;
+}
