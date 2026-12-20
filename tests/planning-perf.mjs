@@ -3,12 +3,12 @@ import assert from "node:assert/strict";
 import { performance } from "node:perf_hooks";
 import weatherLambda from "../aws/weather/index.js";
 import { route as planRoute } from "../aws/plan/index.js";
-import { createCache } from "../aws/plan/cache.js";
+import { createCache, dynamoStore } from "../aws/plan/cache.js";
 import { getPrices } from "../src/planning/pricesAdapter.js";
 import { mockPrices } from "../src/planning/mocks.js";
 import { sample } from "../src/data.js";
 
-const { route: weatherRoute, resolveWeather } = weatherLambda;
+const { route: weatherRoute, resolveWeather, dynamoCache } = weatherLambda;
 const minute = 60000,
   now = Date.parse("2026-12-20T03:00:00Z"); // 08:30 IST
 const cities = ["Pune", "Mumbai", "Delhi"];
@@ -482,6 +482,54 @@ async function bench(name, budget, run, times = 25) {
   const noSafety = await post("/plan", request("Pune"), { evaluate: down });
   assert.equal(noSafety.data.suppressed, true);
   pass("Model, store and safety-check failures fall back or fail closed");
+}
+
+// A DynamoDB call that never answers
+{
+  // A stand-in SDK whose requests only end when the caller aborts them.
+  class Command {}
+  let sent = 0;
+  const sdk = {
+    DynamoDBClient: class {
+      send(_, options) {
+        sent++;
+        return hang(_, { signal: options.abortSignal });
+      }
+    },
+    GetItemCommand: Command,
+    PutItemCommand: Command,
+  };
+  // AbortSignal.timeout does not keep Node alive on its own.
+  const alive = setInterval(() => {}, 1000);
+  const timed = async (name, run) => {
+    const start = performance.now();
+    const value = await run();
+    const waited = performance.now() - start;
+    results.push({ name, medianMs: Math.round(waited) });
+    // One get and one put, two seconds each.
+    assert(waited > 3900 && waited < 5000, name + ": " + waited);
+    return value;
+  };
+  const weatherNow = await timed("Hung DynamoDB, /weather", () =>
+    weatherRoute(
+      { queryStringParameters: { city: "pune" } },
+      { cache: dynamoCache(sdk), now, request: feeds(now).request },
+    ),
+  );
+  assert.equal(weatherNow.statusCode, 200);
+  assert.equal(JSON.parse(weatherNow.body).stale, false);
+  const planned = await timed("Hung DynamoDB, /plan", () =>
+    post("/plan", request("Pune"), {
+      bedrock: model({ inSeason }),
+      cache: createCache(dynamoStore("table", sdk)),
+    }),
+  );
+  assert.equal(planned.data.seasonal.source, "nova-2-lite");
+  assert.equal(sent, 4);
+  clearInterval(alive);
+  pass(
+    "A hung DynamoDB call is aborted after 2 s and the request still answers",
+  );
 }
 
 // Bad input

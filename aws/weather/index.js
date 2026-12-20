@@ -1,6 +1,10 @@
 "use strict";
-const { forecast, dateAt } = require("./provider.mjs");
-const { cities, getCity } = require("./cities.mjs");
+// Lambda turns require() of ES modules off by default, so these are loaded with import().
+const provider = () => import("./provider.mjs");
+const catalogue = () => import("./cities.mjs");
+const forecast = async (...args) => (await provider()).forecast(...args);
+// A stalled DynamoDB call must fail while there is still time to answer.
+const DB_TIMEOUT = 2000;
 const FRESH = 30 * 60 * 1000;
 const STALE = 3 * 60 * 60 * 1000;
 // Inject a cache and clock for reproducible tests. Never trust TTL deletion timing.
@@ -11,6 +15,8 @@ async function resolveWeather({
   request,
   city = "pune",
 }) {
+  const { dateAt } = await provider();
+  const { getCity } = await catalogue();
   const place = getCity(city);
   if (!place) throw Error("Unknown city");
   const key = "weather-v3-" + place.name.toLowerCase();
@@ -45,19 +51,17 @@ async function resolveWeather({
   return { ...payload, stale: false };
 }
 
-function dynamoCache() {
-  // Runtime-provided AWS SDK v3. Only this adapter needs AWS.
-  const {
-    DynamoDBClient,
-    GetItemCommand,
-    PutItemCommand,
-  } = require("@aws-sdk/client-dynamodb");
+// The SDK comes with the Lambda runtime. Only this adapter needs AWS; tests pass their own.
+function dynamoCache(sdk = require("@aws-sdk/client-dynamodb")) {
+  const { DynamoDBClient, GetItemCommand, PutItemCommand } = sdk;
+  const limit = () => ({ abortSignal: AbortSignal.timeout(DB_TIMEOUT) });
   const db = new DynamoDBClient({ maxAttempts: 2 });
   const TableName = process.env.WEATHER_TABLE;
   return {
     async get(id) {
       const { Item } = await db.send(
         new GetItemCommand({ TableName, Key: { id: { S: id } } }),
+        limit(),
       );
       return (
         Item && {
@@ -76,12 +80,14 @@ function dynamoCache() {
             payload: { S: JSON.stringify(item.payload) },
           },
         }),
+        limit(),
       );
     },
   };
 }
 
 async function route(event, { cache, now = Date.now(), request }) {
+  const { cities, getCity } = await catalogue();
   if (event.source === "aws.events") {
     const ids = Object.keys(cities);
     const results = await Promise.allSettled(
@@ -112,4 +118,4 @@ async function route(event, { cache, now = Date.now(), request }) {
   }
 }
 const handler = (event) => route(event, { cache: dynamoCache() });
-module.exports = { handler, route, forecast, resolveWeather };
+module.exports = { handler, route, forecast, resolveWeather, dynamoCache };

@@ -2,6 +2,15 @@
 
 ## This branch
 
+### Task 10: pre-deploy hardening and deploy guide (2026-12-20)
+
+- **DynamoDB timeouts:** get and put abort after 2 s in `aws/weather/index.js` and `aws/plan/cache.js`. A hung table costs about 4 s and the request still answers (tested with a stand-in SDK).
+- **Weather Lambda would not have started:** it `require`d ES modules, which Lambda disables by default. It now uses `import()` and has a `package.json`. Reproduced and checked with `node --no-experimental-require-module`.
+- **New:** `amplify.yml`, `Docs/DEPLOY_AND_MERGE.md` (deploy, smoke checks, merge runbook). No shared files changed.
+- **Checked:** core copy has no drift; `cfn-lint` on `planning-cloud.yaml` passes; `planning-cloud` 30, `planning-perf` 9, `planning-ui` 6, `npm test` 9, build. The smoke-check payloads work against the local routes.
+- **Trial merge** with Amla's `3d07adc` on a scratch copy: no conflicts, but five fixes are needed at merge; see the runbook.
+- **Not run:** `sam validate`, `sam build`, any AWS deploy, the Amplify build.
+
 ### Task 9: performance, caching and failure tests (2026-12-20)
 
 `tests/planning-perf.mjs` (`node tests/planning-perf.mjs`, about 15 s, mostly three real timeouts). Median on the development machine (Windows, Node 26, mocked AWS and feeds):

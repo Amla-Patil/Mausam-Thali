@@ -1,9 +1,12 @@
 // Model results: memory first, then DynamoDB so instances agree. Cache errors never fail a request.
 const DAY = 24 * 3600000;
 const RETRY = 5 * 60000;
+// A stalled DynamoDB call must fail while there is still time to answer.
+const DB_TIMEOUT = 2000;
+const limit = () => ({ abortSignal: AbortSignal.timeout(DB_TIMEOUT) });
 
-export function dynamoStore(TableName) {
-  let sdk, db;
+export function dynamoStore(TableName, sdk) {
+  let db;
   async function load() {
     sdk ??= await import("@aws-sdk/client-dynamodb");
     db ??= new sdk.DynamoDBClient({ maxAttempts: 1 });
@@ -13,6 +16,7 @@ export function dynamoStore(TableName) {
       await load();
       const { Item } = await db.send(
         new sdk.GetItemCommand({ TableName, Key: { id: { S: id } } }),
+        limit(),
       );
       return Item && JSON.parse(Item.data.S);
     },
@@ -27,6 +31,7 @@ export function dynamoStore(TableName) {
             expiresAt: { N: String(Math.floor(expiresAt / 1000)) },
           },
         }),
+        limit(),
       );
     },
   };
