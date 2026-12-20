@@ -5,6 +5,8 @@ import { guard, ingredient, refusals } from "./guard";
 import { foods } from "./data";
 import { API_BASE } from "./services";
 import { shoppingCart } from "./shopping";
+import ReplanDiffPanel from "./components/ReplanDiffPanel.jsx";
+import SafetyEvalPanel from "./components/SafetyEvalPanel.jsx";
 import "./studio.css";
 
 async function request(path, body, token) {
@@ -71,6 +73,8 @@ export function Studio() {
     numbers,
     days,
     swaps,
+    locked,
+    source,
     quantities,
     go,
   } = useApp();
@@ -274,22 +278,42 @@ export function Studio() {
         </details>
       )}
       {ready && budget > 0 && (
-        <p className="notice">
-          {sum > budget
-            ? "₹" +
-              (sum - budget) +
-              " over budget after available swaps. No meals removed."
-            : "Within ₹" + budget + " by ₹" + (budget - sum)}{" "}
-          <button
-            className="link"
-            onClick={() => {
-              setAmount("");
-              update({ budget: 0 });
-            }}
-          >
-            Clear limit
-          </button>
-        </p>
+        <div
+          className={"budgetCard " + (sum > budget ? "over" : "ok")}
+          role="status"
+        >
+          <div className="row">
+            <strong>
+              {sum > budget
+                ? `₹${sum - budget} over budget after available swaps`
+                : `Within ₹${budget} by ₹${budget - sum}`}
+            </strong>
+            <span className="tabular">
+              ₹{sum} / ₹{budget}
+            </span>
+          </div>
+          <progress
+            aria-label="Weekly budget utilization"
+            max={budget}
+            value={Math.min(sum, budget)}
+          />
+          <div className="badgeRow">
+            <small>
+              {sum > budget
+                ? "No meals were removed. Unlock meals or raise your limit to fit."
+                : `Avg ₹${Math.round(sum / 7)}/day across 28 meals.`}
+            </small>
+            <button
+              className="link"
+              onClick={() => {
+                setAmount("");
+                update({ budget: 0 });
+              }}
+            >
+              Clear limit
+            </button>
+          </div>
+        </div>
       )}
       <details>
         <summary>Try to break it · Ask the planner</summary>
@@ -354,23 +378,45 @@ export function Studio() {
         ))}
       </details>
       {diff && (
-        <details className="difference">
+        <details className="difference" open>
           <summary>
             What changed? · {diff.unchanged} of 28 meals unchanged ·{" "}
             {diff.delta > 0 ? "+" : diff.delta < 0 ? "−" : ""}₹
             {Math.abs(diff.delta)}
           </summary>
-          {[...diff.movement, ...diff.changes].map((x) => (
-            <div className="audit" key={x.day + x.slot}>
-              <b>
-                Day {x.day + 1} · {x.slot} · {x.contextChange}
-              </b>
-              <br />
-              {x.from} → {x.to}
-            </div>
-          ))}
+          <ReplanDiffPanel
+            diff={diff}
+            headingId="studio-diff-heading"
+            title="Before & after comparison"
+            lockedCount={locked?.size || 0}
+            provenance={
+              remote && cloud.startsWith("API plan")
+                ? "API verified"
+                : "Deterministic rules"
+            }
+            safetyStatus="Prototype checks passed"
+          />
         </details>
       )}
+      <details>
+        <summary>AI provenance &amp; evaluation readiness</summary>
+        <SafetyEvalPanel
+          plannerSource={
+            remote ? "API / connected demo" : "This device (deterministic rules)"
+          }
+          bedrockUsed={log.some((x) => x.action === "Bedrock tool")}
+          fallbackUsed={log.some(
+            (x) => x.sync === "Offline fallback" || x.action === "Template",
+          )}
+          weatherSource={source || "Sample"}
+          priceSource={
+            Object.keys(prices || {}).length > 0
+              ? "Agmarknet where marked + catalogue estimates"
+              : "Catalogue estimates"
+          }
+          safetyLog={log}
+        />
+      </details>
       {API_BASE && (
         <details>
           <summary>Connected demo</summary>

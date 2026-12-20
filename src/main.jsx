@@ -19,6 +19,7 @@ import {
 import logo from "./assets/logo.svg";
 import "./styles.css";
 import "./seasons.css";
+import "./components/components.css";
 import WeatherCanvas from "./WeatherCanvas";
 import { useSeasons, SeasonPicker } from "./Seasons";
 import PlanningApp from "./planning/ui/PlanningApp.jsx";
@@ -106,6 +107,24 @@ function App({ fresh, onReset }) {
     [cold, changeCold] = useState(false);
   const [scenario, changeScenario] = useState("forecast");
   const [swaps, setSwaps] = useState({});
+  const [locked, setLocked] = useState(() => new Set());
+  const [reports, setReports] = useState(() =>
+    fresh
+      ? []
+      : [
+          {
+            id: "initial-demo",
+            label: "Winter sample report",
+            source: "Sample (fictional)",
+            date: dateAt(Date.now()),
+            values: sample,
+            confirmed: true,
+          },
+        ],
+  );
+  const [reportSource, setReportSource] = useState(
+    fresh ? "Not loaded" : "Sample (fictional)",
+  );
   function setCold(enabled) {
     changeCold(enabled);
     if (enabled) changeScenario("forecast");
@@ -116,10 +135,30 @@ function App({ fresh, onReset }) {
   }
   function swap(day, slot) {
     const id = day + "-" + slot;
+    if (locked.has(id)) return;
     setSwaps((prev) => ({
       ...prev,
       [id]: ((plan[day].meals[slot].swap || 0) + 1) % 3,
     }));
+  }
+  function toggleLock(day, slot) {
+    const id = day + "-" + slot;
+    setLocked((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) {
+        next.delete(id);
+        setSwaps((s) => {
+          const copy = { ...s };
+          delete copy[id];
+          return copy;
+        });
+      } else {
+        next.add(id);
+        const currentSwap = plan[day]?.meals[slot]?.swap || 0;
+        setSwaps((s) => ({ ...s, [id]: currentSwap }));
+      }
+      return next;
+    });
   }
   const [day, setDay] = useState(0),
     [checked, setChecked] = useState(new Set());
@@ -194,13 +233,33 @@ function App({ fresh, onReset }) {
     window.scrollTo(0, 0);
     heading.current?.focus({ preventScroll: true });
   }, [page]);
-  function draft(numbers, demo = false, note = "") {
-    if (demo) setOptions((o) => ({ ...o, ranges: [] }));
-    setReport({ numbers, confirmed: false, demo });
+  function draft(
+    nextNumbers,
+    isDemo = false,
+    note = "",
+    srcLabel = isDemo ? "Sample (fictional)" : "Manual entry",
+  ) {
+    if (isDemo) setOptions((o) => ({ ...o, ranges: [] }));
+    setReport({ numbers: nextNumbers, confirmed: false, demo: isDemo });
+    setReportSource(srcLabel);
     setMessage(note);
     setChecked(new Set());
     setSwaps({});
+    setLocked(new Set());
     setDay(0);
+    if (nextNumbers.every((x) => Number.isFinite(x))) {
+      setReports((old) => [
+        {
+          id: `${Date.now()}-${old.length}`,
+          label: isDemo ? "Sample demo report" : srcLabel,
+          source: srcLabel,
+          date: dateAt(Date.now()),
+          values: nextNumbers,
+          confirmed: false,
+        },
+        ...old.slice(0, 4),
+      ]);
+    }
   }
   async function load(file) {
     if (busy) return;
@@ -211,7 +270,12 @@ function App({ fresh, onReset }) {
         if (file.size > 16384) throw Error("Choose a CSV under 16 KB.");
         const parsed = parseReportCSV(await file.text());
         setOptions((o) => ({ ...o, ranges: [] }));
-        draft(parsed, false, "Six values imported locally. Verify them below.");
+        draft(
+          parsed,
+          false,
+          "Six values imported locally. Verify them below.",
+          `Local CSV (${file.name})`,
+        );
       } else {
         if (
           file &&
@@ -225,6 +289,7 @@ function App({ fresh, onReset }) {
           fake,
           true,
           "Simulation complete. These are fictional sample values.",
+          file ? `Simulated extraction (${file.name})` : "Sample (fictional)",
         );
       }
     } catch (e) {
@@ -236,6 +301,9 @@ function App({ fresh, onReset }) {
   function confirm() {
     if (!results.complete || busy) return;
     setReport({ ...report, confirmed: true });
+    setReports((old) =>
+      old.map((r, i) => (i === 0 ? { ...r, confirmed: true } : r)),
+    );
     setMessage("");
     setPage("Today");
   }
@@ -248,6 +316,10 @@ function App({ fresh, onReset }) {
     setScenario,
     swap,
     swaps,
+    locked,
+    toggleLock,
+    reports,
+    reportSource,
     online,
     setOnline,
     days,

@@ -3,19 +3,21 @@
   overflow-wrap: anywhere;
 }
 .studio details {
-  margin-top: 8px;
+  margin-top: 10px;
   border-top: 1px solid var(--line);
 }
 .studio summary,
 .ranges summary {
-  padding: 13px 0;
+  padding: 12px 0;
   color: var(--green);
+  font-size: 15px;
 }
 .studioGrid,
 .ranges[open] {
   display: grid;
   gap: 12px;
   grid-template-columns: repeat(auto-fit, minmax(min(215px, 100%), 1fr));
+  padding-bottom: 8px;
 }
 .ranges summary {
   grid-column: 1/-1;
@@ -25,7 +27,7 @@
 .qty,
 .rangeRow {
   display: flex;
-  gap: 7px;
+  gap: 8px;
   align-items: end;
   margin: 8px 0;
 }
@@ -46,7 +48,7 @@
 .studio button,
 .qty button {
   min-height: 44px;
-  padding: 7px 12px;
+  padding: 8px 13px;
 }
 .pills,
 .qty {
@@ -59,34 +61,76 @@
   background: var(--mint);
   color: var(--green);
   text-align: left;
+  min-height: 36px;
 }
 .studio .difference,
 .notice {
   background: var(--sand);
-  padding: 0 12px;
-  border-radius: 14px;
+  padding: 2px 14px 12px;
+  border-radius: var(--radius-md);
   color: var(--brown);
+  border: 1px solid color-mix(in srgb, var(--brown) 18%, transparent);
 }
 .studio .difference summary {
   color: inherit;
 }
 .notice {
-  padding: 10px;
+  padding: 12px 14px;
 }
 .audit {
   padding: 10px 0;
   border-top: 1px solid var(--line);
-  font-size: 14px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
 }
 .meal.changed {
   box-shadow: inset 3px 0 var(--gold);
-  padding-left: 8px;
+  background: color-mix(in srgb, var(--sand) 26%, transparent);
+  padding-left: 12px;
+  padding-right: 8px;
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  animation: mealPulse 0.6s ease-out 1;
+}
+@keyframes mealPulse {
+  0% {
+    background: color-mix(in srgb, var(--gold) 28%, transparent);
+  }
+  100% {
+    background: color-mix(in srgb, var(--sand) 26%, transparent);
+  }
 }
 .studio [role="status"]:not(:empty) {
-  padding: 14px;
+  padding: 12px 14px;
   background: var(--mint);
-  border-radius: 14px;
+  border-radius: var(--radius-md);
+  font-size: 14px;
 }
 .qty {
   justify-content: end;
+}
+.shopRowWrap {
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line);
+}
+.shopRowWrap:last-child {
+  border-bottom: 0;
+}
+.shopRowWrap .strip {
+  border-bottom: 0;
+  padding-bottom: 4px;
+}
+.priceBadge {
+  display: inline-block;
+  padding: 2px 7px;
+  border-radius: 99px;
+  font-size: 11px;
+  font-weight: 700;
+}
+.priceBadge.live {
+  background: var(--live-bg);
+  color: var(--live-ink);
+}
+.priceBadge.estimate {
+  background: var(--muted-bg);
+  color: var(--muted-ink);
 }

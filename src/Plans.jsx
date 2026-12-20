@@ -9,6 +9,7 @@ import { nextWindow } from "./conditions";
 import { useApp, Icon, Chip, Link } from "./ui";
 import { foods, labs, routines } from "./data";
 import { shoppingCart, downloadPlan, fmt } from "./shopping";
+import { mealNutrients } from "./components/mealMeta.js";
 import sun from "./assets/sun.svg";
 import coldArt from "./assets/chilly.svg";
 import smogArt from "./assets/inside.svg";
@@ -202,6 +203,48 @@ function Weather() {
         ))}
       </div>
       <Forecast />
+      <div className="causalRibbon" aria-label="How today’s environment guides the plan">
+        <div className="causalStep">
+          <span className="kLabel">Temperature</span>
+          <strong>{w.temp ?? "Unavailable"}°C</strong>
+          <small>
+            {w.chilly
+              ? "Cold mode · warm dishes"
+              : w.temp >= 26
+                ? "Hot mode · fresh cooling sides"
+                : "Mild mode · seasonal rotation"}
+          </small>
+        </div>
+        <div className="causalStep">
+          <span className="kLabel">Air quality (US AQI)</span>
+          <strong>{w.aqi ?? "Unavailable"}</strong>
+          <small>
+            {w.aqi === null
+              ? "AQI missing · indoor caution"
+              : w.aqi > 100
+                ? "Above 100 · moved indoors"
+                : "Outdoor window available"}
+          </small>
+        </div>
+        <div className="causalStep">
+          <span className="kLabel">Daylight window</span>
+          <strong>
+            {today.sunrise} – {today.sunset}
+          </strong>
+          <small>IST · Pune</small>
+        </div>
+        <div className="causalStep">
+          <span className="kLabel">Data freshness</span>
+          <strong>{source}</strong>
+          <small>
+            {source === "Simulation"
+              ? "Override active · not live"
+              : source === "Open-Meteo"
+                ? "Live forecast · CAMS AQI"
+                : "Offline sample data"}
+          </small>
+        </div>
+      </div>
       {w.inside && (
         <div className="note" role="status">
           {reason} Choose indoor movement in a space with cleaner air.
@@ -212,7 +255,8 @@ function Weather() {
 }
 
 function Meals({ day = 0 }) {
-  const { page, profile, plan, swap, time, diff } = useApp();
+  const { page, profile, plan, swap, locked, toggleLock, options, time, diff } =
+    useApp();
   const meals = plan[day].meals;
   const current =
     day === 0 ? meals.findIndex((m) => m.hour >= Number(time.slice(0, 2))) : -1;
@@ -229,68 +273,111 @@ function Meals({ day = 0 }) {
         )}
       </div>
       <div className="mealSummary">
-        <span>{profile.diet} · 4 meals</span>
-        <b aria-live="polite">≈ ₹{total} for the day</b>
+        <span>
+          {profile.diet} · 4 meals
+          {options.exclude?.length > 0
+            ? ` · ${options.exclude.length} excluded`
+            : ""}
+          {locked?.size > 0 ? ` · ${locked.size} locked` : ""}
+        </span>
+        <b className="tabular" aria-live="polite">
+          ≈ ₹{total} for the day
+        </b>
       </div>
       <p className="small">
-        Each meal uses its scheduled hour’s weather. Swap to see three options.
+        Each meal uses its scheduled hour’s weather. Swap to cycle 3 options, or
+        lock to protect a meal during budget and weather updates.
       </p>
-      {meals.map((m, i) => (
-        <div
-          className={
-            diff?.changes.some((x) => x.day === day && x.slot === m.key)
-              ? "meal changed"
-              : "meal"
-          }
-          key={m.key}
-        >
-          <img src={[breakfast, lunch, snack, dinner][i]} alt="" />
-          <div className="mealBody">
-            <div className="mealMeta">
-              <span className="tag">
-                {m.key} · {m.label}
-              </span>
-              {i === current && (
-                <span className="nextMeal">
-                  {Number(time.slice(0, 2)) === m.hour ? "Now" : "Up next"}
+      {meals.map((m, i) => {
+        const isLocked = locked?.has(day + "-" + i);
+        const isChanged = diff?.changes.some(
+          (x) => x.day === day && x.slot === m.key,
+        );
+        const nutrients = mealNutrients(m.items, 3);
+        return (
+          <div
+            className={
+              "meal" + (isChanged ? " changed" : "") + (isLocked ? " locked" : "")
+            }
+            key={m.key}
+          >
+            <img src={[breakfast, lunch, snack, dinner][i]} alt="" />
+            <div className="mealBody">
+              <div className="mealMeta">
+                <span className="tag">
+                  {m.key} · {m.label}
                 </span>
-              )}
-            </div>
-            <h3 aria-live="polite">{m.name}</h3>
-            <div className="mealClimate">
-              {m.temp}°C · {m.weather} ·{" "}
-              {
+                <div className="badgeRow">
+                  {isLocked && <span className="badge locked">Locked</span>}
+                  {isChanged && <span className="badge warn">Updated</span>}
+                  {i === current && (
+                    <span className="nextMeal">
+                      {Number(time.slice(0, 2)) === m.hour ? "Now" : "Up next"}
+                    </span>
+                  )}
+                </div>
+              </div>
+              <h3 aria-live="polite">{m.name}</h3>
+              <div className="mealClimate">
+                {m.temp}°C · {m.weather} ·{" "}
                 {
-                  cold: "Serve warm",
-                  rain: "Hot preparation",
-                  hot: "Fresh sides",
-                  mild: "Everyday pick",
-                }[m.mode]
-              }
+                  {
+                    cold: "Serve warm",
+                    rain: "Hot preparation",
+                    hot: "Fresh sides",
+                    mild: "Everyday pick",
+                  }[m.mode]
+                }
+              </div>
+              {nutrients.length > 0 && (
+                <div className="mealTags" aria-label="Key food nutrients">
+                  {nutrients.map((n) => (
+                    <span className="badge nutrient" key={n}>
+                      {n}
+                    </span>
+                  ))}
+                  {m.ruleId?.startsWith("festival.") && (
+                    <span className="badge warn">Festival treat</span>
+                  )}
+                </div>
+              )}
+              <small>{m.why}</small>
+              <details className="ingredients">
+                <summary>Ingredients · ≈ ₹{m.cost}</summary>
+                <p>
+                  {m.items
+                    .map((x) => (x === "Mushrooms" ? "UV-exposed mushrooms" : x))
+                    .join(" · ")}
+                </p>
+              </details>
+              <div className="mealActions">
+                {m.ruleId.startsWith("festival.") ? (
+                  <small>Change in Plan studio</small>
+                ) : (
+                  <button
+                    className="swap"
+                    disabled={isLocked}
+                    aria-label={"Swap " + m.key}
+                    onClick={() => swap(day, i)}
+                  >
+                    {isLocked ? "Unlock to swap" : "↻ Swap"}{" "}
+                    {!isLocked && <span>{1 + (m.swap || 0)}/3</span>}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="lockBtn"
+                  aria-pressed={isLocked}
+                  aria-label={(isLocked ? "Unlock " : "Lock ") + m.key}
+                  onClick={() => toggleLock(day, i)}
+                >
+                  {isLocked ? "Unlock" : "Lock meal"}
+                </button>
+              </div>
             </div>
-            <small>{m.why}</small>
-            <details className="ingredients">
-              <summary>Ingredients · ≈ ₹{m.cost}</summary>
-              <p>
-                {m.items
-                  .map((x) => (x === "Mushrooms" ? "UV-exposed mushrooms" : x))
-                  .join(" · ")}
-              </p>
-            </details>
-            {m.ruleId.startsWith("festival.") ? (
-              <small>Change in Plan studio</small>
-            ) : (
-              <button
-                className="swap"
-                aria-label={"Swap " + m.key}
-                onClick={() => swap(day, i)}
-              >
-                ↻ Swap <span>{1 + (m.swap || 0)}/3</span>
-              </button>
-            )}
           </div>
-        </div>
-      ))}
+        );
+      })}
     </section>
   );
 }
@@ -488,7 +575,7 @@ function Shopping() {
           {entries
             .filter((x) => foods[x.name].category === c)
             .map(({ name, grams, cost }) => (
-              <div key={name}>
+              <div className="shopRowWrap" key={name}>
                 <label className="row strip shop">
                   <span className="tools">
                     <input
@@ -505,11 +592,17 @@ function Shopping() {
                       )}
                     </span>
                   </span>
-                  <small>
-                    {grams} g · ₹{cost} <br />
-                    {prices[name]
-                      ? "Agmarknet " + prices[name].date
-                      : "Estimate"}
+                  <small className="tabular" style={{ textAlign: "right" }}>
+                    {grams} g · <strong>₹{cost}</strong> <br />
+                    <span
+                      className={
+                        "priceBadge " + (prices[name] ? "live" : "estimate")
+                      }
+                    >
+                      {prices[name]
+                        ? "Agmarknet " + prices[name].date
+                        : "Estimate"}
+                    </span>
                   </small>
                 </label>
                 <div className="qty">

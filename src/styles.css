@@ -3,34 +3,63 @@
 }
 
 :root {
-  --bg: #faf8f1;
-  --card: #fffefa;
-  --ink: #113f3b;
-  --sub: #586963;
-  --line: #e6e5da;
-  --green: #116959;
-  --mint: #e2f2e9;
-  --gold: #ffb542;
-  --sand: #fff0d6;
-  --brown: #944607;
-  --red: #a52525;
-  --pink: #ffe6e2;
+  --bg: #f8f5ec;
+  --card: #fffdf8;
+  --ink: #0f3633;
+  --sub: #4b5d57;
+  --line: #e2dfd1;
+  --green: #0d5e4f;
+  --mint: #e1f0e7;
+  --gold: #f0ab35;
+  --sand: #fff0d1;
+  --brown: #823c05;
+  --red: #9b2222;
+  --pink: #fde4e0;
+  --live-bg: #dff2e6;
+  --live-ink: #0b5a42;
+  --info-bg: #e5eff4;
+  --info-ink: #17495c;
+  --muted-bg: #eeebe0;
+  --muted-ink: #475751;
+  --radius-sm: 10px;
+  --radius-md: 14px;
+  --radius-lg: 20px;
+  --shadow-card: 0 1px 2px rgba(15, 54, 51, 0.05), 0 8px 24px rgba(15, 54, 51, 0.04);
+  --shadow-pop: 0 8px 28px rgba(15, 54, 51, 0.14);
   color-scheme: light;
 }
 
 :root.dark {
-  --bg: #102522;
-  --card: #193431;
-  --ink: #fff7e7;
-  --sub: #bfcec7;
-  --line: #35504b;
-  --green: #89e4c8;
-  --mint: #234b40;
-  --sand: #54381d;
+  --bg: #0e221f;
+  --card: #16302d;
+  --ink: #faf3e4;
+  --sub: #b8c9c2;
+  --line: #2d4944;
+  --green: #82e0c4;
+  --mint: #1f443a;
+  --sand: #473018;
   --brown: #ffd28d;
   --red: #ffbeb5;
-  --pink: #562828;
+  --pink: #522424;
+  --live-bg: #173d31;
+  --live-ink: #8ce5c6;
+  --info-bg: #1a3b47;
+  --info-ink: #9ad8ec;
+  --muted-bg: #223c38;
+  --muted-ink: #c6d4ce;
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.22), 0 10px 26px rgba(0, 0, 0, 0.18);
+  --shadow-pop: 0 10px 30px rgba(0, 0, 0, 0.38);
   color-scheme: dark;
+}
+
+html,
+body {
+  overflow-x: clip;
+  -webkit-text-size-adjust: 100%;
+}
+
+html {
+  -webkit-tap-highlight-color: transparent;
 }
 
 body {
@@ -38,10 +67,20 @@ body {
   background: var(--bg);
   color: var(--ink);
   font:
-    15px/1.48 "DM Sans",
+    15px/1.5 "DM Sans",
     "Segoe UI",
-    Arial,
+    system-ui,
+    -apple-system,
     sans-serif;
+}
+
+.tabular,
+.temp,
+.pstats dd,
+.kpi-val,
+td,
+progress {
+  font-variant-numeric: tabular-nums;
 }
 
 button,
@@ -68,20 +107,36 @@ a {
   gap: 7px;
   min-height: 44px;
   border: 0;
-  border-radius: 13px;
+  border-radius: var(--radius-md);
   padding: 9px 14px;
   background: var(--mint);
   color: var(--green);
+  touch-action: manipulation;
   transition:
-    background 0.2s,
-    transform 0.2s;
+    background 0.16s ease,
+    color 0.16s ease,
+    transform 0.14s ease,
+    filter 0.16s ease;
   text-decoration: none;
 }
 
-button:hover,
-a:hover {
-  filter: brightness(0.95);
-  transform: translateY(-1px);
+button:disabled {
+  opacity: 0.58;
+  cursor: not-allowed;
+  transform: none;
+}
+
+button:active:not(:disabled),
+a:active {
+  transform: scale(0.985);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  button:hover:not(:disabled),
+  a:hover {
+    filter: brightness(0.96);
+    transform: translateY(-1px);
+  }
 }
 
 :focus-visible {
@@ -222,11 +277,160 @@ header {
 
 .card,
 .hero {
-  border-radius: 22px;
-  padding: 19px;
+  border-radius: var(--radius-lg);
+  padding: 20px;
   background: var(--card);
   border: 1px solid var(--line);
+  box-shadow: var(--shadow-card);
   min-width: 0;
+}
+
+.card-subtle {
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  padding: 12px 14px;
+}
+
+.mealActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-top: 8px;
+}
+
+.mealActions .swap,
+.mealActions .lockBtn {
+  min-height: 36px;
+  padding: 6px 11px;
+  font-size: 13px;
+  border-radius: var(--radius-sm);
+}
+
+.mealActions .lockBtn[aria-pressed="true"] {
+  background: var(--sand);
+  color: var(--brown);
+  border: 1px solid color-mix(in srgb, var(--brown) 28%, transparent);
+}
+
+.meal.locked {
+  background: color-mix(in srgb, var(--sand) 35%, transparent);
+  border-radius: var(--radius-md);
+  padding: 12px;
+  margin: 4px 0;
+  border-bottom: 0;
+}
+
+.mealTags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 6px 0;
+}
+
+.mealMeta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.mealSummary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  margin: 10px 0 8px;
+  font-size: 14px;
+}
+
+.mealClimate {
+  font-size: 13px;
+  color: var(--sub);
+  margin: 2px 0 4px;
+  font-variant-numeric: tabular-nums;
+}
+
+.mealWeather {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.mealWeather strong {
+  font-size: 13px;
+  color: var(--sub);
+  margin-right: 4px;
+}
+
+.mealWeather button {
+  min-height: 36px;
+  padding: 6px 12px;
+  font-size: 13px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  color: var(--ink);
+}
+
+.mealWeather button[aria-pressed="true"] {
+  background: var(--gold);
+  border-color: transparent;
+  color: #143936;
+}
+
+.nextMeal {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 99px;
+  background: var(--gold);
+  color: #143936;
+}
+
+.mealBody {
+  min-width: 0;
+  flex: 1;
+}
+
+.ingredients summary {
+  font-size: 13px;
+  color: var(--green);
+  padding: 6px 0;
+}
+
+.ingredients p {
+  font-size: 13px;
+  color: var(--sub);
+  margin: 0 0 4px;
+}
+
+.footerLinks {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 12px;
+  margin-top: 8px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 .hero {
