@@ -17,6 +17,9 @@ import {
   changeQuantity,
   shoppingList,
 } from "../src/planning/shoppingQuantities.js";
+import { recommend } from "../src/planning/exercise.js";
+import { sceneState } from "../src/planning/scene.js";
+import { routines } from "../src/data.js";
 import planSync from "../aws/plan/sync.cjs";
 import { route as planRoute } from "../aws/plan/index.js";
 import weatherLambda from "../aws/weather/index.js";
@@ -427,7 +430,14 @@ for (const city of ["Pune", "mumbai", "Delhi", undefined]) {
   });
   assert.equal(statusCode, 200, city);
   assert.equal(headers["cache-control"], "no-store");
-  assert.deepEqual(data, { plan: local, suppressed: false });
+  assert.equal(data.suppressed, false);
+  assert.deepEqual(
+    data.plan.map((d) => d.meals),
+    local.map((d) => d.meals),
+  );
+  // Without a city nothing differs at all.
+  if (!city) assert.deepEqual(data, { plan: local, suppressed: false });
+  else assert(data.plan.every((d) => d.exercise.reasons.length));
 }
 assert.equal(
   (await post({ ...request, profile: { ...profile, health: {} } })).data
@@ -529,20 +539,21 @@ const priced = (
     },
   })
 ).data.plan;
+const meals = (plan) => plan.map((d) => d.meals);
 assert.deepEqual(
-  priced,
-  plain(buildPlan(profile, sample, week, {}, { prices: feed.prices })),
+  meals(priced),
+  meals(plain(buildPlan(profile, sample, week, {}, { prices: feed.prices }))),
 );
-assert.notDeepEqual(priced, local);
+assert.notDeepEqual(meals(priced), meals(local));
 for (const request of [
   offline,
   reply({ ...feed, expiresAt: new Date(now).toISOString() }),
 ])
   assert.deepEqual(
-    (await post(mumbai, { pricesUrl: base, request })).data.plan,
-    local,
+    meals((await post(mumbai, { pricesUrl: base, request })).data.plan),
+    meals(local),
   );
-assert.deepEqual((await post(mumbai)).data.plan, local);
+assert.deepEqual(meals((await post(mumbai)).data.plan), meals(local));
 console.error = logged;
 console.log(
   "PASS · /plan live prices, catalogue fallback, client prices ignored",
@@ -925,7 +936,10 @@ console.log("PASS · /plan diff is optional, validated and fits the body limit")
   const items = (plan) => plan.flatMap((d) => d.meals.flatMap((m) => m.items));
   const core = buildPlan(profile, inRange, calm);
   assert.deepEqual(make(undefined).plan, core);
-  assert.deepEqual(make("Pune").plan, core);
+  assert.deepEqual(
+    make("Pune").plan.map((d) => d.meals),
+    core.map((d) => d.meals),
+  );
   for (const city of ["Mumbai", "Delhi"]) {
     const { plan, suppressed } = make(city);
     assert.equal(suppressed, false);
@@ -1336,4 +1350,115 @@ console.log("PASS · /plan diff is optional, validated and fits the body limit")
   assert.equal(bought.cost, bought.grams);
   assert.equal(stocked.remaining, stocked.total - bought.cost);
   console.log("PASS · Shopping quantities, pantry deductions and live totals");
+}
+
+// Weather-based exercise and the sky scene
+{
+  const day = (over = {}, hour = {}) => ({
+    temp: 24,
+    code: 0,
+    aqi: 40,
+    ...over,
+    hours: Array.from({ length: 24 }, () => ({
+      temp: over.temp ?? 24,
+      code: over.code ?? 0,
+      rainfall: 0,
+      ...hour,
+    })),
+  });
+  const outdoor = [...routines[1]]; // Park intervals, moderate
+  const pick = (d, routine = outdoor, safety = clearSafety) =>
+    recommend({ routine, day: d, safety });
+  const nice = pick(day());
+  assert.deepEqual(nice.routine, outdoor);
+  assert.equal(nice.reasons[0], "Conditions suit the usual routine.");
+  const smoky = pick(day({ aqi: 120 }));
+  assert.deepEqual(smoky.routine.slice(2, 4), ["Indoor", "Moderate"]);
+  assert.match(smoky.reasons[0], /above 100/);
+  const hazardous = pick(day({ aqi: 180 }));
+  assert.deepEqual(hazardous.routine.slice(2, 4), ["Indoor", "Easy"]);
+  const wetDay = pick(day({}, { rainfall: 1 }));
+  assert.equal(wetDay.routine[2], "Indoor");
+  assert.match(wetDay.reasons.join(), /Rain/);
+  const hot = pick(day({ temp: 33 }));
+  assert.equal(hot.routine[2], "Indoor");
+  assert.match(hot.coolDown, /water/);
+  assert.equal(pick(day({ temp: 36 })).routine[3], "Easy");
+  const cold = pick(day({ temp: 11 }), [...routines[11]]);
+  assert.match(cold.warmUp, /8 to 10/);
+  assert.match(cold.reasons.join(), /Cool morning/);
+  for (const [unknown, why] of [
+    [day({ aqi: null }), /No air quality forecast/],
+    [{ ...day(), stale: true }, /out of date/],
+  ]) {
+    const result = pick(unknown);
+    assert.equal(result.routine[2], "Indoor");
+    assert.match(result.reasons[0], why);
+  }
+  for (const safety of [
+    undefined,
+    { safetyBlocked: true, holdMovement: false },
+    { safetyBlocked: false, holdMovement: true },
+  ]) {
+    const result = pick(day(), outdoor, safety ?? null);
+    assert.equal(result.paused, true);
+    assert.equal(result.routine[0], "Movement paused");
+  }
+  // Never harder than the planner's choice.
+  const level = { Paused: 0, Easy: 1, Moderate: 2, Vigorous: 3 };
+  for (const routine of routines)
+    for (const d of [
+      day(),
+      day({ aqi: 120 }),
+      day({ aqi: 300 }),
+      day({ temp: 40 }),
+      day({ temp: 5, code: 61 }),
+      day({ aqi: null }),
+    ])
+      assert(level[pick(d, routine).routine[3]] <= level[routine[3]]);
+
+  const moved = replan({
+    profile,
+    values: sample,
+    safety: clearSafety,
+    previous: { days: calm },
+    current: { city: "Pune", days: shift(0, { aqi: 180 }) },
+  });
+  const change = moved.diff.changes.find((c) => c.kind === "movement");
+  assert.match(change.why, /AQI rose to 180/);
+  // No trigger for a stale forecast, so the exercise reason explains the switch.
+  const old = replan({
+    profile,
+    values: sample,
+    safety: clearSafety,
+    previous: { days: calm },
+    current: { city: "Pune", days: shift(0, { stale: true }) },
+  });
+  assert.match(
+    old.diff.changes.find((c) => c.kind === "movement").why,
+    /out of date/,
+  );
+  console.log("PASS · Exercise adapts to weather and only gets gentler");
+
+  const sky = (over, clock) =>
+    sceneState(
+      { code: 0, temp: 24, date: "2026-12-20", ...over },
+      clock ?? "12:00",
+    );
+  assert.deepEqual(
+    ["06:45", "12:00", "17:30", "22:00"].map((c) => sky({}, c).phase),
+    ["dawn", "day", "dusk", "night"],
+  );
+  assert.equal(sky({}).theme, "sun");
+  assert.equal(sky({}, "22:00").theme, "night");
+  assert.equal(sky({ rainfall: 2 }).theme, "rain");
+  assert.equal(sky({ code: 45 }).theme, "mist");
+  assert.equal(sky({ temp: 10 }).theme, "frost");
+  assert.equal(sky({ date: "2026-10-05" }).theme, "autumn");
+  assert.equal(sky({ date: "2026-03-05" }).theme, "spring");
+  assert.deepEqual(
+    [40, 150, 260, null].map((aqi) => sky({ aqi }).haze),
+    [0, 1, 2, 0],
+  );
+  console.log("PASS · Sky scene follows weather, season and daylight");
 }

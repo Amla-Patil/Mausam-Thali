@@ -1,0 +1,112 @@
+// Runs the built offline bundle at #planner in jsdom. Run `npm run build` first.
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const { JSDOM } = require("jsdom");
+
+async function open(hash) {
+  const dom = new JSDOM(fs.readFileSync("Mausam-Thali-Offline.html", "utf8"), {
+    runScripts: "outside-only",
+    pretendToBeVisual: true,
+    url: "file:///planner.html" + hash,
+  });
+  const w = dom.window;
+  w.scrollTo = () => {};
+  // jsdom has no fetch. Offline: every request fails.
+  w.fetch = () => Promise.reject(new Error("offline"));
+  w.matchMedia ??= () => ({ matches: false, addEventListener() {} });
+  w.eval(w.document.querySelector("script").textContent);
+  const tick = () => new Promise((resolve) => setTimeout(resolve, 80));
+  await tick();
+  const all = (s) => [...w.document.querySelectorAll(s)];
+  const $ = (s) => w.document.querySelector(s);
+  const text = () => $("main").textContent;
+  const click = async (el) => {
+    assert(el);
+    el.click();
+    await tick();
+  };
+  const button = (label) =>
+    all("button").find((b) => b.textContent.trim() === label);
+  const set = async (el, value) => {
+    const proto =
+      el.tagName === "SELECT"
+        ? w.HTMLSelectElement.prototype
+        : w.HTMLInputElement.prototype;
+    Object.getOwnPropertyDescriptor(proto, "value").set.call(el, value);
+    el.dispatchEvent(
+      new w.Event(el.tagName === "SELECT" ? "change" : "input", {
+        bubbles: true,
+      }),
+    );
+    await tick();
+  };
+  return { dom, w, $, all, text, click, button, set };
+}
+
+(async () => {
+  const main = await open("");
+  assert(main.$('a[href="#planner"]'));
+  assert(!main.$(".planner"));
+  main.dom.window.close();
+  console.log("PASS · Main app still loads and links to the planner");
+
+  const app = await open("#planner");
+  const { w, $, all, text, click, button, set } = app;
+  try {
+    assert(w.document.documentElement.dataset.scene);
+    assert.match(text(), /Pune now/);
+    assert.match(text(), /Offline · sample weather/);
+    assert.match(text(), /Sunrise/);
+    console.log("PASS · Dashboard shows the city, readings and offline badge");
+
+    await click(button("Meals"));
+    assert.match(text(), /Week planner/);
+    assert.match(text(), /Planned: This device/);
+    await click(button("Delhi"));
+    assert.match(text(), /What changed and why/);
+    assert.match(text(), /City changed|less available in Delhi/);
+    const options = () =>
+      all('select[name="festival"] option').map((o) => o.value);
+    assert(options().includes("lohri") && !options().includes("sankranti"));
+    await set($('select[name="report"]'), "inRange");
+    await set($('select[name="festival"]'), "lohri");
+    assert.match(text(), /Today’s snack/);
+    await set($('input[name="budget"]'), "600");
+    assert.match(text(), /Variety score \d+\/100/);
+    await click(button("Substitute"));
+    assert.match(text(), /Rules/);
+    assert.match(text(), /→/);
+    console.log("PASS · Meals: city diff, festival, budget and substitute");
+
+    await click(button("Exercise"));
+    assert.match(text(), /Why this today/);
+    assert.match(text(), /Warm-up/);
+    console.log("PASS · Exercise view explains today's routine");
+
+    await click(button("Shopping"));
+    const total = () => Number($("[data-total]").textContent);
+    const before = total();
+    assert(before > 0);
+    assert.match(text(), /your ₹600|of ₹600/);
+    const grams = () => $('input[aria-label$="grams to buy"]').value;
+    const amount = grams();
+    await click($('button[aria-label^="More "]'));
+    assert(Number(grams()) > Number(amount) && total() > before);
+    await click($('button[aria-label^="Less "]'));
+    assert.equal(grams(), amount);
+    await click($('.pitem input[type="checkbox"]'));
+    assert(!text().includes("Still to buy ≈ ₹" + total()));
+    console.log("PASS · Shopping steppers, purchased ticks and totals");
+
+    await click($('input[name="restricted"]'));
+    assert.match(text(), /Your plan is paused/);
+    await click(button("Meals"));
+    assert(!text().includes("Week planner"));
+    console.log("PASS · A health declaration pauses the planner");
+  } finally {
+    w.close();
+  }
+})().catch((error) => {
+  console.error(error);
+  process.exit(1);
+});

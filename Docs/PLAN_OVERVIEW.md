@@ -34,7 +34,7 @@ Branch `feature/dynamic-planning-cloud`. Teammate branch: `feature/ai-health-inf
 
 Built so far: `src/planning/`, `tests/planning-cloud.mjs`, the three-city `aws/weather/`, `aws/plan/` (`POST /plan` only) and `aws/planning-cloud.yaml`.
 
-## API contracts (`/weather` and `/plan` are built; `/plan/substitute` is a target)
+## API contracts (all built, none deployed)
 
 ### `GET /weather?city=pune|mumbai|delhi`
 
@@ -103,6 +103,14 @@ Returns `{ substitute, recipe, reason, source: "nova-2-lite" | "rules" }`. Candi
 
 `src/planning/shoppingQuantities.js`: `shoppingList(plan, { quantities, pantry, purchased, prices })` returns category `groups`, `total` and `remaining`; `changeQuantity()` sets or steps grams or units. A typed quantity wins over the pantry deduction. No UI yet.
 
+#### Weather-aware exercise
+
+With `profile.city`, each day's `routine` comes from `src/planning/exercise.js` and the day gains `exercise: { reasons, warmUp, coolDown, paused }`. It only keeps the planner's routine, makes it gentler or moves it indoors: AQI above 100, rain, mist, heat from 32 °C, missing AQI (days 6-7) or stale data mean indoors; AQI above 150 or 35 °C mean easy only; below 14 °C adds a longer warm-up.
+
+#### Planner views (`#planner`)
+
+A separate entry in the same bundle with Dashboard, Meals, Exercise and Shopping views and an animated sky (`scene.js`). It uses **demo inputs** (diet, goal, foods to avoid, two sample reports, a health-restriction box that pauses the plan) until the real Profile and Report screens are merged. API base: `VITE_PLAN_API_BASE`, else `VITE_API_BASE`; without one, the same rules run on the device. Nothing is stored.
+
 #### Weekly budget
 
 `options.budget` (rupees for the week, above 0) runs the budget and variety optimizer, and the response gains `optimization`:
@@ -142,20 +150,6 @@ Send the inputs behind the plan the user last saw:
 - Store `snapshot` and send it back as `previous` next time, with the `days` used.
 - Changes to report values, profile, swaps or options are not compared.
 - Suppressed: `changed: false` and no changes.
-
-### `POST /plan/substitute`
-
-```json
-{ "confirmed": true, "values": [11.2, 16, 380, 146, 92, 2.5], "food": "Paneer",
-  "pantry": ["Moong"], "profile": { "diet": "Veg", "goal": "General health", "city": "Pune" },
-  "safety": { "safetyBlocked": false, "blockedFoods": [], "holdMovement": false } }
-```
-
-Response: `{ "substitute": "Moong", "source": "bedrock" }`, or `"rules"`, or `substitute: null`.
-
-- Food names must be catalogue keys. No free text reaches the model.
-- The server filters candidates by diet and blocked foods first. Bedrock may only pick from that list; anything else falls back to rules.
-- The client's `safety` can only add restrictions. The server runs its own report checks.
 
 ## Expected from Amla's branch at merge
 

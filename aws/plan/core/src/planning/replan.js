@@ -7,14 +7,8 @@ import { getCity } from "./cities.js";
 import { optimize } from "./optimizer.js";
 import { applyRegion } from "./regionalFoods.js";
 import { applyFestival, festivalMenus } from "./festivals.js";
+import { pausedRoutine, recommend } from "./exercise.js";
 
-const paused = [
-  "Movement paused",
-  0,
-  "Review",
-  "Paused",
-  "Ask a clinician or physiotherapist about your limitations.",
-];
 const suppressedPlan = { plan: [], suppressed: true };
 
 // Fails closed: anything but an explicit "not blocked" suppresses the plan.
@@ -86,8 +80,20 @@ export function makePlan({
     plan.some((d) => d.meals.some((m) => m.items.some((n) => blocked.has(n))))
   )
     return suppressedPlan;
-  if (safety.holdMovement !== false)
-    for (const day of plan) day.routine = [...paused];
+  // Like the regional rules, weather-aware movement needs a city.
+  if (city)
+    plan.forEach((day, index) => {
+      const { routine, ...exercise } = recommend({
+        routine: day.routine,
+        day: days[index],
+        index,
+        safety,
+      });
+      day.routine = routine;
+      day.exercise = exercise;
+    });
+  else if (safety.holdMovement !== false)
+    for (const day of plan) day.routine = [...pausedRoutine];
   return {
     plan,
     suppressed: false,
@@ -308,7 +314,10 @@ export function replan({
       });
     });
   });
-  for (const { day, slot, from, to } of diff.movement)
+  for (const { day, slot, from, to } of diff.movement) {
+    // A weather or AQI change on that day explains itself; otherwise use the exercise reason.
+    const seen = find("aqi", day) ?? find("weather", day);
+    const reason = !seen && next.plan[day].exercise?.reasons[0];
     changes.push({
       kind: "movement",
       day,
@@ -321,7 +330,9 @@ export function replan({
           find("city") ??
           find("date"),
       ),
+      ...(reason && { why: reason }),
     });
+  }
 
   const count = (kind) => changes.filter((c) => c.kind === kind).length;
   const summary = changes.length

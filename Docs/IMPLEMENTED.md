@@ -2,6 +2,19 @@
 
 ## This branch
 
+### Task 8: exercise, sky scene and planner views (2026-12-20)
+
+| File | What it does |
+| --- | --- |
+| `src/planning/exercise.js` | Weather-aware routine, warm-up, cool-down and reasons |
+| `src/planning/scene.js`, `ui/WeatherScene.jsx` | Theme, dawn/day/dusk/night and smog over the existing canvas |
+| `src/planning/ui/` | `#planner` views and API client with on-device fallback |
+| `src/planning/substituteRules.js` | Substitution rules shared by the Lambda and the browser |
+| `src/planning/replan.js` | Applies exercise when a city is given |
+| `tests/planning-ui.cjs` | Views in jsdom against the built bundle (run `npm run build` first) |
+
+**Shared file edited:** `src/main.jsx` (import, hash check and reload, one footer link). No Vite config or `package.json` change.
+
 ### Nova 2 Lite generation and Task 7: substitution and quantities (2026-12-20)
 
 | File | What it does |
@@ -115,7 +128,7 @@ Not wired into the app or any Lambda yet. No shared files changed.
 
 2026-12-20, Windows, Node 26.14.0 (the README and Lambda runtime use Node 24).
 
-- `node tests/planning-cloud.mjs`: **pass**, 28 PASS lines (not part of `npm test` until merge).
+- `node tests/planning-cloud.mjs`: **pass**, 30 PASS lines; `node tests/planning-ui.cjs` passes 6 (not part of `npm test` until merge).
 - `aws/plan/` copied on its own outside the repo loads and answers.
 - Live Open-Meteo call for all three cities: 7 days each with the new fields.
 - `npm test`: **pass**, exit 0, 9 PASS lines.

@@ -9,7 +9,7 @@
 - [x] 5. Cost and variety optimizer
 - [x] 6. Regional and seasonal foods, regional festivals
 - [x] 7. Pantry substitution (Bedrock with rules fallback) and quantity management
-- [ ] 8. Exercise recommendations and animations
+- [x] 8. Exercise recommendations and animations
 - [ ] 9. Performance, caching and failure tests
 - [ ] 10. Deploy to AWS and verify (needs an account and approval for billable resources)
 
@@ -26,7 +26,8 @@
 - [ ] `src/services.js` does not send `?city=`, rejects any city but Pune and ignores `stale`; add city selection and show staleness
 - [ ] Point the app's budget control at the optimizer (today "Check plan with API" reports a mismatch when a budget is set)
 - [ ] Offer the seven city festivals and show `regional` reasons in the UI; verify the availability table against a real source
-- [ ] UI for substitution, recipes and shopping quantities
+- [ ] Replace the `#planner` demo inputs with the real Profile, report and `evaluateHealth`; keep the `main.jsx` hash check and footer link when resolving conflicts
+- [ ] Add `tests/planning-ui.cjs` to `npm test`
 - [ ] After deploy: confirm Bedrock model access, the IAM policy and one real generation; have someone review generated recipes
 - [ ] `aws/local.cjs` matches `/weather` only without a query string; route it through `route()` in `aws/weather/`
 - [ ] Accept all three cities in `validProfile`, price filtering and `src/services.js`

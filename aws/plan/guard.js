@@ -1,5 +1,8 @@
 // Checks every piece of model output before a user sees it. Fails closed.
 import { foods } from "./core/src/data.js";
+import { eligible } from "./core/src/planning/substituteRules.js";
+
+export { eligible };
 
 // Other words for catalogue foods, so text cannot name one indirectly.
 const aliases = {
@@ -26,12 +29,6 @@ const claims =
   /\b(cur(es?|ing)\b|treat(ment\b|s? (diabet|disease|an[ae]*mia))|heal(s|ing)?\b|medicin|diabet|cholesterol|blood (sugar|pressure)|weight loss)/i;
 const mentions = (text, words) =>
   new RegExp("\\b(" + words + ")(s|es)?\\b", "i").test(text);
-
-export const eligible = (name, diet, banned) =>
-  typeof name === "string" &&
-  Object.hasOwn(foods, name) &&
-  !banned.has(name) &&
-  ["Veg", diet].includes(foods[name].diet);
 
 // Text may name a catalogue food only if it is one of the checked ingredients.
 export function safeText(text, max, allowed) {

@@ -1,7 +1,8 @@
 // Swap one food. Rules pick the safe candidates; the model only chooses among them.
 import { foods } from "./core/src/data.js";
 import { getCity } from "./core/src/planning/cities.js";
-import { regionFoods, seasonOf } from "./core/src/planning/regionalFoods.js";
+import { seasonOf } from "./core/src/planning/regionalFoods.js";
+import { substituteRules } from "./core/src/planning/substituteRules.js";
 import { callTool } from "./bedrock.js";
 import { sharedCache } from "./cache.js";
 import {
@@ -22,42 +23,12 @@ export async function substitute({
   cache = sharedCache,
   now = Date.now(),
 }) {
-  // The India date, for the season.
-  const date = new Date(now + 19800000).toISOString().slice(0, 10);
-  const local = city ? regionFoods(city, date) : null;
-  const inSeason = (n) => !local?.unavailable.includes(n);
-  const safe = Object.keys(foods).filter(
-    (n) =>
-      n !== food &&
-      foods[n].category === foods[food].category &&
-      eligible(n, diet, banned),
-  );
-  const have = safe.filter((n) => pantry.includes(n));
-  // What the user already has wins, then what is in season.
-  const candidates = (have.length ? have : safe).sort(
-    (a, b) => inSeason(b) - inSeason(a),
-  );
-  if (!candidates.length)
-    return {
-      substitute: null,
-      recipe: null,
-      reason: "No safe substitute for " + food + " is available.",
-      source: "rules",
-    };
-  const pick = candidates[0];
-  const rules = {
-    substitute: pick,
-    recipe: {
-      ingredients: [pick],
-      steps: ["Use " + pick + " in place of " + food + " in the same dish."],
-    },
-    reason:
-      pick +
-      " is a safe choice from the same food group as " +
-      food +
-      (have.length ? ", and it is in your pantry." : "."),
-    source: "rules",
-  };
+  const {
+    date,
+    candidates,
+    result: rules,
+  } = substituteRules({ food, pantry, diet, banned, city, now });
+  if (!candidates.length) return rules;
   const ingredients = Object.keys(foods).filter((n) =>
     eligible(n, diet, banned),
   );

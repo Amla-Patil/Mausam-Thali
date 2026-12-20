@@ -20,6 +20,8 @@ const files = [
     "planning/optimizer.js",
     "planning/regionalFoods.js",
     "planning/festivals.js",
+    "planning/exercise.js",
+    "planning/substituteRules.js",
   ].map((name) => same("src/" + name)),
   same("aws/weather/provider.mjs"),
   ["src/planning/cities.js", "aws/weather/cities.mjs"],
