@@ -1,3 +1,5 @@
+> Historical checklist. Current verified status is in [RELEASE.md](RELEASE.md).
+
 # Next steps
 
 ## Tasks, in order

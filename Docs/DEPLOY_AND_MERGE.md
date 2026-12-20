@@ -1,4 +1,6 @@
-# Deploy and merge guide
+# Historical deployment notes
+
+For current commands see [Mumbai deployment](MUMBAI.md). The notes below describe the earlier two-stack design. Do not run the historical merge or deployment steps on the integrated release.
 
 State on 2026-12-20: nothing has been deployed. `sam` and `aws` were not installed on the development machine.
 

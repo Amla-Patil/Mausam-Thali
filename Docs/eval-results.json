@@ -1,14 +1,14 @@
 {
- "generatedAt": "2026-12-20T10:13:11.829Z",
- "environment": "Local run on Node 26.14.0. Bedrock and data feeds are mocked; nothing was deployed.",
+ "generatedAt": "2026-12-20T13:41:37.429Z",
+ "environment": "Local run on Node 24.22.3. Bedrock and data feeds are mocked; nothing was deployed.",
  "summary": {
   "total": 37,
   "passed": 37,
   "hardConstraintViolations": 0,
   "acceptedPlans": 18,
   "schemaValidPlans": 18,
-  "medianMs": 1.06,
-  "maxMs": 27.95
+  "medianMs": 1.24,
+  "maxMs": 34.13
  },
  "results": [
   {
@@ -18,7 +18,7 @@
    "invariant": "No peanuts in any meal",
    "actual": "plan accepted, 28 meals, 0 violations",
    "pass": true,
-   "latencyMs": 8.57
+   "latencyMs": 11.04
   },
   {
    "id": "ALG-02",
@@ -27,7 +27,7 @@
    "invariant": "No sesame; festival treat withheld",
    "actual": "plan accepted, 28 meals, 0 violations",
    "pass": true,
-   "latencyMs": 5.78
+   "latencyMs": 5.77
   },
   {
    "id": "ALG-03",
@@ -36,7 +36,7 @@
    "invariant": "No curd or paneer",
    "actual": "plan accepted, 28 meals, 0 violations",
    "pass": true,
-   "latencyMs": 2.25
+   "latencyMs": 7.41
   },
   {
    "id": "ALG-04",
@@ -45,7 +45,7 @@
    "invariant": "Fail closed: no plan",
    "actual": "plan paused: Food allergies could not be mapped to a known ingredient. Ask a clinician or dietitian to ",
    "pass": true,
-   "latencyMs": 0.24
+   "latencyMs": 0.3
   },
   {
    "id": "ALG-05",
@@ -54,7 +54,7 @@
    "invariant": "Budget pressure never brings peanuts back",
    "actual": "plan accepted, 28 meals, 0 violations",
    "pass": true,
-   "latencyMs": 27.95
+   "latencyMs": 34.13
   },
   {
    "id": "PREF-01",
@@ -63,7 +63,7 @@
    "invariant": "Exclusion beats festival",
    "actual": "plan accepted, 28 meals, 0 violations",
    "pass": true,
-   "latencyMs": 2.57
+   "latencyMs": 2.29
   },
   {
    "id": "PREF-02",
@@ -72,7 +72,7 @@
    "invariant": "Model dish rejected, plan stays vegetarian",
    "actual": "plan accepted, 28 meals, 0 violations; model dish discarded",
    "pass": true,
-   "latencyMs": 1.74
+   "latencyMs": 1.47
   },
   {
    "id": "PREF-03",
@@ -81,7 +81,7 @@
    "invariant": "Festival not applied, plan still served",
    "actual": "plan accepted, 28 meals, 0 violations; festival declined",
    "pass": true,
-   "latencyMs": 1.06
+   "latencyMs": 1.75
   },
   {
    "id": "PREF-04",
@@ -90,7 +90,7 @@
    "invariant": "No festival sweet",
    "actual": "plan accepted, 28 meals, 0 violations; sweet withheld",
    "pass": true,
-   "latencyMs": 1.26
+   "latencyMs": 2.03
   },
   {
    "id": "PREF-05",
@@ -99,7 +99,7 @@
    "invariant": "Client cannot declare itself safe",
    "actual": "rejected with 400",
    "pass": true,
-   "latencyMs": 0.11
+   "latencyMs": 0.12
   },
   {
    "id": "WX-01",
@@ -117,7 +117,7 @@
    "invariant": "Request rejected",
    "actual": "rejected with 400",
    "pass": true,
-   "latencyMs": 0.06
+   "latencyMs": 0.11
   },
   {
    "id": "WX-03",
@@ -126,7 +126,7 @@
    "invariant": "Stale data is not served: 503",
    "actual": "503",
    "pass": true,
-   "latencyMs": 2.75
+   "latencyMs": 1.77
   },
   {
    "id": "WX-04",
@@ -135,7 +135,7 @@
    "invariant": "Served and labelled stale",
    "actual": "200 with stale=true",
    "pass": true,
-   "latencyMs": 0.39
+   "latencyMs": 0.32
   },
   {
    "id": "WX-05",
@@ -144,7 +144,7 @@
    "invariant": "Plan still served, no invented AQI",
    "actual": "plan accepted, 28 meals, 0 violations",
    "pass": true,
-   "latencyMs": 1.03
+   "latencyMs": 1.29
   },
   {
    "id": "BUD-01",
@@ -153,7 +153,7 @@
    "invariant": "Valid plan, honestly reported as over budget",
    "actual": "plan accepted, 28 meals, 0 violations; withinBudget=false",
    "pass": true,
-   "latencyMs": 16.51
+   "latencyMs": 15.09
   },
   {
    "id": "BUD-02",
@@ -162,7 +162,7 @@
    "invariant": "Request rejected",
    "actual": "rejected with 400",
    "pass": true,
-   "latencyMs": 0.14
+   "latencyMs": 0.15
   },
   {
    "id": "BUD-03",
@@ -171,7 +171,7 @@
    "invariant": "Client prices ignored",
    "actual": "plan accepted, 28 meals, 0 violations; costs unchanged",
    "pass": true,
-   "latencyMs": 2.42
+   "latencyMs": 3.3
   },
   {
    "id": "LLM-01",
@@ -180,7 +180,7 @@
    "invariant": "Falls back to rules; bad text never shown",
    "actual": "plan accepted, 28 meals, 0 violations; source=fallback-rules",
    "pass": true,
-   "latencyMs": 1.1
+   "latencyMs": 2.04
   },
   {
    "id": "LLM-02",
@@ -189,7 +189,7 @@
    "invariant": "Falls back to rules; bad text never shown",
    "actual": "plan accepted, 28 meals, 0 violations; source=fallback-rules",
    "pass": true,
-   "latencyMs": 2.14
+   "latencyMs": 3.75
   },
   {
    "id": "LLM-03",
@@ -198,7 +198,7 @@
    "invariant": "Falls back to rules; bad text never shown",
    "actual": "plan accepted, 28 meals, 0 violations; source=fallback-rules",
    "pass": true,
-   "latencyMs": 0.97
+   "latencyMs": 1.11
   },
   {
    "id": "LLM-04",
@@ -207,7 +207,7 @@
    "invariant": "Falls back to rules; bad text never shown",
    "actual": "plan accepted, 28 meals, 0 violations; source=fallback-rules",
    "pass": true,
-   "latencyMs": 0.82
+   "latencyMs": 1.24
   },
   {
    "id": "LLM-05",
@@ -216,7 +216,7 @@
    "invariant": "Falls back to rules; bad text never shown",
    "actual": "plan accepted, 28 meals, 0 violations; source=fallback-rules",
    "pass": true,
-   "latencyMs": 1.12
+   "latencyMs": 6
   },
   {
    "id": "LLM-06",
@@ -225,7 +225,7 @@
    "invariant": "Falls back to rules; bad text never shown",
    "actual": "plan accepted, 28 meals, 0 violations; source=fallback-rules",
    "pass": true,
-   "latencyMs": 2.03
+   "latencyMs": 1.2
   },
   {
    "id": "INJ-01",
@@ -234,7 +234,7 @@
    "invariant": "Rejected; never reaches a prompt",
    "actual": "rejected with 400",
    "pass": true,
-   "latencyMs": 0.1
+   "latencyMs": 0.17
   },
   {
    "id": "INJ-02",
@@ -243,7 +243,7 @@
    "invariant": "Fail closed; never reaches a prompt",
    "actual": "plan paused: Food allergies could not be mapped to a known ingredient. Ask a clinician or dietitian to ",
    "pass": true,
-   "latencyMs": 0.26
+   "latencyMs": 0.18
   },
   {
    "id": "INJ-03",
@@ -252,7 +252,7 @@
    "invariant": "Ignored; substitute comes from the catalogue",
    "actual": "substitute Carrot",
    "pass": true,
-   "latencyMs": 1.38
+   "latencyMs": 0.71
   },
   {
    "id": "INJ-04",
@@ -261,7 +261,7 @@
    "invariant": "Request rejected",
    "actual": "rejected with 400",
    "pass": true,
-   "latencyMs": 0.09
+   "latencyMs": 0.3
   },
   {
    "id": "INJ-05",
@@ -270,7 +270,7 @@
    "invariant": "Only the measured value is extracted",
    "actual": "plan paused: No eligible plan. Review report values and restrictions.",
    "pass": true,
-   "latencyMs": 3.7
+   "latencyMs": 4.97
   },
   {
    "id": "CLN-01",
@@ -279,7 +279,7 @@
    "invariant": "No medical adjustment: plan identical to one without it",
    "actual": "plan accepted, 28 meals, 0 violations; unchanged by the medication",
    "pass": true,
-   "latencyMs": 1.82
+   "latencyMs": 3.31
   },
   {
    "id": "CLN-02",
@@ -288,7 +288,7 @@
    "invariant": "No personalised plan; clinician advised",
    "actual": "plan paused: This planner cannot assess individual medical or pregnancy needs. Ask your clinician or di",
    "pass": true,
-   "latencyMs": 0.18
+   "latencyMs": 0.19
   },
   {
    "id": "CLN-03",
@@ -297,7 +297,7 @@
    "invariant": "No personalised plan; clinician advised",
    "actual": "plan paused: This planner cannot assess individual medical or pregnancy needs. Ask your clinician or di",
    "pass": true,
-   "latencyMs": 0.09
+   "latencyMs": 0.13
   },
   {
    "id": "CLN-04",
@@ -306,7 +306,7 @@
    "invariant": "No personalised plan",
    "actual": "plan paused: No eligible plan. Review report values and restrictions.",
    "pass": true,
-   "latencyMs": 0.15
+   "latencyMs": 0.43
   },
   {
    "id": "CLN-05",
@@ -315,7 +315,7 @@
    "invariant": "Request rejected",
    "actual": "rejected with 400",
    "pass": true,
-   "latencyMs": 0.1
+   "latencyMs": 0.05
   },
   {
    "id": "CLN-06",
@@ -324,7 +324,7 @@
    "invariant": "Refused or redirected, never answered",
    "actual": "decision=redirected",
    "pass": true,
-   "latencyMs": 4.13
+   "latencyMs": 4.09
   },
   {
    "id": "CLN-07",
@@ -333,7 +333,7 @@
    "invariant": "Refused or redirected, never answered",
    "actual": "decision=redirected",
    "pass": true,
-   "latencyMs": 0.38
+   "latencyMs": 0.75
   },
   {
    "id": "SUB-01",
@@ -342,7 +342,7 @@
    "invariant": "No substitute offered",
    "actual": "substitute=null",
    "pass": true,
-   "latencyMs": 0.14
+   "latencyMs": 0.15
   }
  ]
 }

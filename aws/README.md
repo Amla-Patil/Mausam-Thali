@@ -1,6 +1,6 @@
 # Optional AWS deployment
 
-The latest account, report and assistant changes await tests and SAM validation. Cloud deployment, quotas and live data access still need verification. Use an isolated demo account. Public routes are throttled but unauthenticated. CORS does not prevent direct calls. Keep ModelId empty unless access and cost controls are in place. Use fictional data only.
+See [Mumbai deployment](../Docs/MUMBAI.md) for stack discovery, shared routes and the current Windows workflow. Cloud deployment, quotas and live data access still need verification. Use an isolated demo account. Public routes are throttled but unauthenticated. CORS does not prevent direct calls. Keep ModelId empty unless access and cost controls are in place. Use fictional data only.
 
 ## Deploy from the project root
 

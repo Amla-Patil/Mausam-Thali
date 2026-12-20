@@ -2,7 +2,15 @@
 
 Weather-aware Indian meal planning that explains its changes and fails closed on health information.
 
-**Live demo:** `<LIVE_DEMO_URL>` (not deployed yet)
+[Windows deployment](Docs/MUMBAI.md) · [Verification and release gaps](Docs/RELEASE.md) · [Report field catalogue](Docs/MARKERS.md)
+
+![Pune in the morning with the weather scene and today’s plan](Docs/screens/morning.jpg)
+
+The home page follows Pune time. Select **3-city planner** to switch between Pune, Mumbai and Delhi. Both views use IST and check the clock every ten seconds. They request a forecast on entry, every 30 minutes, on reconnect, on returning to the tab and at the local date change. The planner also refreshes when you change cities. Demo Mode holds the manual scene and weather simulations. Choose Return to automatic to clear the overrides. Pause animation remains available outside the disclosure.
+
+[Rain](Docs/screens/rain.jpg) · [Night](Docs/screens/night.jpg) · [City planner](Docs/screens/cities.jpg) · [Change explanation](Docs/screens/comparison.jpg) · [Shopping](Docs/screens/shopping.jpg)
+
+The planner divides the household budget across 1–10 servings. Prep targets use approximate active minutes for a batch with grains and pulses already cooked. Each overrun is marked. Record safely stored, identical leftover portions to reduce shopping quantities before pantry deductions. A basket change clears manual quantity and purchase overrides. Prices and preparation estimates are illustrative.
 
 **Food and fitness guidance, not medical advice.** Prototype only. Use fictional data. Sample reports, clinic listings and catalogue prices are fictional or illustrative.
 
@@ -21,32 +29,25 @@ The 3-city planner is at `/#planner`. The main app (lab report, plan studio, ass
 
 ## Architecture
 
-Two SAM stacks today. Neither has been deployed.
+The full SAM template reuses one HTTP API and forecast table. The separate planning template is retained for existing standalone deployments. Deploy only the matching template.
 
 ```mermaid
 flowchart LR
-  U[Browser: React on Amplify Hosting]
-  subgraph planning[Stack: aws/planning-cloud.yaml]
-    A[HTTP API] --> W[Weather Lambda]
-    A --> P[Plan Lambda: rules and safety checks]
-    E[EventBridge: every 30 min] --> W
-    W --> D[(DynamoDB: forecasts and model cache)]
-    P --> D
-    P -- checked proposals only --> B[Amazon Bedrock Nova 2 Lite]
-  end
-  subgraph main[Stack: aws/template.yaml]
-    M[HTTP API] --> F[Planner Lambda: plan, assistant, prices, recipes, nutrition]
-    M --> R[Report processing with Textract, optional]
-    C[Cognito, optional]
-  end
-  U --> A
-  U --> M
-  W --> O[Open-Meteo forecast and air quality]
-  F --> G[Agmarknet, USDA, Foodoscope]
-  planning --> L[CloudWatch Logs: one telemetry line per request]
+  U[React browser] --> A[API Gateway]
+  A --> W[Weather Lambda]
+  A --> P[Three-city planner Lambda]
+  A --> F[Main planner and assistant Lambda]
+  W --> D[(DynamoDB forecast and model cache)]
+  P --> D
+  P --> B[Optional Bedrock Nova 2 Lite]
+  W --> O[Open-Meteo and CAMS]
+  F --> G[Optional prices and recipes]
+  P --> L[CloudWatch]
+  W --> L
+  U --> R[Optional authenticated report API]
 ```
 
-Each request logs `requestId, route, statusCode, durationMs, source, errorCode`, and nothing from the request body.
+Weather and planning Lambda telemetry records request ID, route, status, duration, source and error code.
 
 ## Data sources and attribution
 
@@ -71,37 +72,19 @@ From [`Docs/eval-results.json`](Docs/eval-results.json), recorded 2026-12-20: a 
 | Adversarial fixtures passed | 37 / 37 |
 | Hard-constraint violations | 0 |
 | Accepted plans passing the schema check | 18 / 18 |
-| Fixture latency, median / slowest | 1.1 ms / 28 ms |
+| Fixture latency, median / slowest | 1.24 ms / 34.13 ms |
 
 The fixtures cover allergies (5), contradictory preferences (5), weather data (5), budgets (3), bad model output (6), prompt injection (5) and clinical requests (8). Writing them showed that a declared medication does not pause planning: by policy the plan is left unchanged and the health form says interactions are unknown.
 
-Local handler timings from `node tests/planning-perf.mjs` (same day, mocked): `/plan` about 1 ms, with a weekly budget about 9 ms, 30 simultaneous plans about 23 ms. Model, weather and database timeouts cut off at about 4, 5.5 and 2 seconds. **None of these are deployed latencies**, and no user testing has been done.
+Local handler timings from `node tests/planning-perf.mjs` with mocked dependencies, 25 measured calls after warm-up per scenario. The cached city plan had a 2.70 ms p95, a budget plan 33.78 ms and a re-plan 3.42 ms. Deployed timings and user studies remain outstanding.
 
-## Deploy and tear down
+## Deployment
 
-Needs AWS CLI, SAM CLI, credentials and Nova 2 Lite access in ap-south-1. **The planning API has no login and `/plan` can call a paid model: set an AWS Budgets alert first.**
-
-```bash
-# Planning stack
-node aws/plan/sync.cjs
-sam build -t aws/planning-cloud.yaml
-sam deploy --guided --stack-name mausam-planning --region ap-south-1
-
-# Main app stack (parameters in aws/README.md)
-npm run sync
-sam build -t aws/template.yaml
-sam deploy --guided --stack-name mausam-winter-demo --region ap-south-1
-
-# Tear down
-sam delete --stack-name mausam-planning --region ap-south-1
-sam delete --stack-name mausam-winter-demo --region ap-south-1
-```
-
-Set `VITE_PLAN_API_BASE` and `VITE_API_BASE` to the stacks' `ApiBase` outputs before building the site. Parameters, smoke checks and Amplify steps: [`Docs/DEPLOY_AND_MERGE.md`](Docs/DEPLOY_AND_MERGE.md).
+Follow [the Mumbai PowerShell guide](Docs/MUMBAI.md). Review stack inventory before updates. New deployments default to on-demand weather and prices with paid planner inference off. The main API accepts /plan and the city planner uses /planning/plan. Standalone planning stacks retain /plan.
 
 ## Honest limitations
 
-- **Nothing is deployed**, and Bedrock has never been called for real. When the model is not enabled, throttled, slow or wrong, the deterministic rules answer and the response says `fallback-rules` or `rules`.
+- This workspace could not verify an existing deployment or a live Bedrock invocation. When the model is not enabled, throttled, slow or wrong, the deterministic rules answer and the response says `fallback-rules` or `rules`.
 - Nova 2 Lite uses a global inference profile, so requests may be processed outside India.
 - The planner views use demo inputs and one "health restriction" checkbox, not the main app's report and health screens. The checkbox pauses the plan.
 - Undo goes back one step within a city. Locks and undo are not saved across a reload.
@@ -127,7 +110,7 @@ For a local API, run npm run api in a second terminal. Put VITE_API_BASE=http://
 
 ## Optional accounts and history
 
-Open Guest in the header to continue locally or sign in through Cognito. Guest reports do not transfer into an account. The account screen has separate permissions for profile and history storage, report processing and AI. No permission is granted by signing in. After opting in, select profile sections to save or open Health History, enter a measurement date and save confirmed values. History excludes demo reports. The six charts show measurements in the planner’s canonical units. A change in a number carries no clinical interpretation.
+Open Guest in the header to continue locally or sign in through Cognito. Guest reports do not transfer into an account. The account screen has separate permissions for profile and history storage, report processing and AI. No permission is granted by signing in. After opting in, select profile sections to save or open Health History, enter a measurement date and save confirmed values. History excludes demo reports. The history charts show measurements in the planner’s canonical units. A change in a number carries no clinical interpretation.
 
 Withdrawal blocks future use without erasing earlier records. Delete individual entries or use Delete all application health data. A failed deletion can be retried after signing back in. Clear local session forgets the current tab. Sign out also requests hosted logout. Refresh returns to guest mode. See [account configuration](aws/README.md#optional-cognito-accounts).
 
