@@ -2,6 +2,12 @@
 
 ## This branch
 
+### Sign-in gateway and managed login (2026-12-20)
+
+- Guest card: guest first, sign-in only when configured, short list of what an account adds and how sign-in is protected.
+- `aws/template.yaml` (shared): Essentials tier, `ManagedLoginVersion: 2`, a default `ManagedLoginBranding`. `cfn-lint` passes; not deployed.
+- Fixed the assistant's "Ask" button wrapping (`src/studio.css`). Health form, assistant, signed-in account and history checked in headless Edge with Cognito and the API faked.
+
 ### Release audit (2026-12-20)
 
 - The app opens empty. Fictional profile and report load only from "Explore with fictional demo data" or the Report demo buttons.

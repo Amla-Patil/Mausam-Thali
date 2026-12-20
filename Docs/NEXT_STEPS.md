@@ -22,6 +22,7 @@
 - [ ] Ask Amla whether a declared medication should pause planning
 - [x] Add a LICENSE file (MIT, added 2026-12-20)
 - [ ] Redeploy the planning stack with `WebOrigin` set to the Amplify URL (no CORS header on 2026-12-20)
+- [ ] Optional: deploy accounts (`aws/template.yaml`) and set the branding colours
 - [ ] Put the Amplify URL in place of `LIVE_APP_URL` in README.md
 - [ ] Record the demo video and submit
 

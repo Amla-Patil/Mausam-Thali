@@ -63,6 +63,10 @@ No SPA rewrite is needed: the app routes with `#`. If path routes are added late
 | `VITE_PLAN_API_BASE` | API for the planner views. Falls back to `VITE_API_BASE`. Empty means on-device rules. |
 | `VITE_API_BASE` | The **main** stack's API only. Leave it unset until that stack is deployed. |
 
+## Accounts (optional, `aws/template.yaml`)
+
+Sign-in uses Cognito managed login (Essentials tier). Deploy with `EnableAccounts=true`, a region-unique `LoginPrefix`, `WebOrigin` as the site origin, and `CallbackUrl` and `LogoutUrl` as that origin plus `/`. Then set `VITE_API_BASE` and the `VITE_ACCOUNT_*` variables in Amplify and rebuild. Variable names are in [`aws/README.md`](../aws/README.md). Colours are edited under Cognito → Managed login → branding editor.
+
 ## Merge runbook
 
 **Done on 2026-12-20 on `release/winning-roadmap`** for steps 1 to 6 (branched from `feature/ai-health-infrastructure` at `5691d58`), so merge that branch into `main` instead. Step 7 is unchanged and step 8, one template, is still open. The text below records what was needed.

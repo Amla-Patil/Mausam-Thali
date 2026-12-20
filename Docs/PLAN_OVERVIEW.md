@@ -17,7 +17,7 @@ Branch `feature/dynamic-planning-cloud`. Teammate branch: `feature/ai-health-inf
 | Weather-based exercise recommendations | Indoor/outdoor routine choice | Extend |
 | Shopping list quantity management | ±50 g and remove | Extend |
 | API performance, caching and failure tests | Weather cache tests | New |
-| AWS deployment | Planning stack live (CORS needs the site address); main stack not deployed | Extend and verify |
+| AWS deployment | Planning stack live (CORS needs the site address); main stack not deployed (managed login ready, lint only) | Extend and verify |
 
 **Not ours:** chatbot/Strands agent, Textract OCR, doctor recommendations, Agmarknet scraping, clinical safety rules, `/agent`, `/reports`, `/prices`, `/safety-log`.
 
