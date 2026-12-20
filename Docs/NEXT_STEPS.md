@@ -4,7 +4,7 @@
 
 - [x] 1. Adapters, mocks and test harness (`src/planning/`, `tests/planning-cloud.mjs`)
 - [x] 2. City support, 30 min refresh, stale fallback (`aws/weather/`; copy `src/planning/cities.js` in, as the Lambda packages only its own folder)
-- [ ] 3. `/plan` Lambda and standalone stack (`aws/plan/`, `aws/planning-cloud.yaml`)
+- [x] 3. `/plan` Lambda and standalone stack (`aws/plan/`, `aws/planning-cloud.yaml`)
 - [ ] 4. Re-plan on weather, AQI or price change, with "what changed"
 - [ ] 5. Cost and variety optimizer
 - [ ] 6. Regional and seasonal foods, regional festivals
@@ -18,6 +18,10 @@
 - [ ] Merge `feature/ai-health-infrastructure` into `main` first
 - [ ] Merge `main` into this branch (no rebase: the branch is already on the remote)
 - [ ] Move the `POST /plan` route to `aws/plan/`, keeping all of Amla's input validation, rate limits and health checks
+  - [ ] Add `src/healthSafety.js` and `src/clinical-policy.json` to `aws/plan/sync.cjs`
+  - [ ] Pass `evaluateHealth` as `evaluate` (replaces `noClinicalRules`); check the profile with `validHealth`
+  - [ ] Port her cached nutrition lookup for `options.nutritionFoods` (accepted and unused today)
+  - [ ] Rate limiting: the new stack has only API Gateway throttling
 - [ ] Fold `aws/planning-cloud.yaml` into `aws/template.yaml`
 - [ ] `src/services.js` does not send `?city=`, rejects any city but Pune and ignores `stale`; add city selection and show staleness
 - [ ] `aws/local.cjs` matches `/weather` only without a query string; route it through `route()` in `aws/weather/`

@@ -2,6 +2,18 @@
 
 ## This branch
 
+### Task 3: standalone `/plan` Lambda (2026-12-20)
+
+| File | What it does |
+| --- | --- |
+| `aws/plan/index.js` | `route(event, deps)` and `handler` for `POST /plan`; validation, server-side safety, server-side prices |
+| `aws/plan/sync.cjs` | Copies the planner core into `aws/plan/core/`. Run before tests after editing `src/`, and before `sam build` |
+| `aws/plan/core/`, `aws/plan/package.json` | Generated copies (commit them) and ESM package file |
+| `aws/planning-cloud.yaml` | `PlanFunction`, `POST /plan`, `PricesApiUrl` parameter |
+| `tests/planning-cloud.mjs` | Three-city, 400, suppression, price and file-parity cases |
+
+No shared files changed. The frontend does not call this Lambda yet.
+
 ### Task 2: three-city weather (2026-12-20)
 
 | File | What it does |
@@ -54,7 +66,8 @@ Not wired into the app or any Lambda yet. No shared files changed.
 
 2026-12-20, Windows, Node 26.14.0 (the README and Lambda runtime use Node 24).
 
-- `node tests/planning-cloud.mjs`: **pass**, 6 PASS lines (not part of `npm test` until merge).
+- `node tests/planning-cloud.mjs`: **pass**, 10 PASS lines (not part of `npm test` until merge).
+- `aws/plan/` copied on its own outside the repo loads and answers.
 - Live Open-Meteo call for all three cities: 7 days each with the new fields.
 - `npm test`: **pass**, exit 0, 9 PASS lines.
 

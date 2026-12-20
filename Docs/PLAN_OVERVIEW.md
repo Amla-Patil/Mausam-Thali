@@ -32,9 +32,9 @@ Branch `feature/dynamic-planning-cloud`. Teammate branch: `feature/ai-health-inf
 | `tests/planning-cloud.mjs` | Run with `node tests/planning-cloud.mjs` |
 | `Docs/` | All documentation |
 
-Built so far: `src/planning/`, `tests/planning-cloud.mjs`, the three-city `aws/weather/` and the weather part of `aws/planning-cloud.yaml`. `aws/plan/` does not exist yet.
+Built so far: `src/planning/`, `tests/planning-cloud.mjs`, the three-city `aws/weather/`, `aws/plan/` (`POST /plan` only) and `aws/planning-cloud.yaml`.
 
-## API contracts (`/weather` is built; `/plan` routes are targets)
+## API contracts (`/weather` and `/plan` are built; `/plan/substitute` is a target)
 
 ### `GET /weather?city=pune|mumbai|delhi`
 
@@ -66,7 +66,11 @@ Same request and response as `main`, so existing clients keep working.
   "days": ["7 weather days"], "swaps": {}, "options": {} }
 ```
 
-Response: `{ "plan": [], "suppressed": false, "review": [] }` (`review` only when suppressed). Invalid input: 400.
+Response: `{ "plan": [], "suppressed": false, "review": [] }` (`review` only when suppressed). Invalid input: 400. Other routes: 404. Unexpected failure: 500.
+
+- `profile.city` is optional (default Pune). Any unknown key, including a safety flag, is a 400.
+- Safety is computed server-side. Until merge, sending any `profile.health` restriction suppresses the plan.
+- `options.prices` is validated, then ignored. The server uses `PRICES_API_URL` or catalogue estimates, so a client holding other prices will see a different plan.
 
 ### `POST /plan/substitute`
 
@@ -84,7 +88,7 @@ Response: `{ "substitute": "Moong", "source": "bedrock" }`, or `"rules"`, or `su
 
 ## Expected from Amla's branch at merge
 
-Read from `origin/feature/ai-health-infrastructure` at `3d07adc`. Prices and safety have adapters and mocks in `src/planning/`; profile and confirmed markers are consumed by the `/plan` Lambda (task 3).
+Read from `origin/feature/ai-health-infrastructure` at `3d07adc`. Prices and safety have adapters and mocks in `src/planning/`; profile and confirmed markers are validated by the `/plan` Lambda.
 
 | Input | Shape | Adapter rule |
 | --- | --- | --- |

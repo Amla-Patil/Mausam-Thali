@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import planSync from "../aws/plan/sync.cjs";
+import { route as planRoute } from "../aws/plan/index.js";
 import weatherLambda from "../aws/weather/index.js";
 import { forecast } from "../aws/weather/provider.mjs";
 import { foods, sample } from "../src/data.js";
@@ -358,3 +360,171 @@ console.log("PASS · Route 200/400/503 and EventBridge refresh");
 const template = read("aws/planning-cloud.yaml");
 for (const part of ["rate(30 minutes)", "Path: /weather", "CodeUri: weather/"])
   assert(template.includes(part), part);
+
+// Plan Lambda
+for (const [source, copy] of planSync.files)
+  assert.equal(
+    read("aws/plan/core/" + copy),
+    read(source),
+    copy + " is stale: node aws/plan/sync.cjs",
+  );
+
+const profile = { diet: "Veg", goal: "General health", city: "Pune" };
+const week = sampleWeather();
+const request = {
+  confirmed: true,
+  values: sample,
+  profile,
+  days: week,
+  swaps: {},
+  options: {},
+};
+const post = async (body, deps = {}) => {
+  const response = await planRoute(
+    {
+      rawPath: "/plan",
+      requestContext: { http: { method: "POST" } },
+      body: typeof body === "string" ? body : JSON.stringify(body),
+    },
+    { pricesUrl: "", now, ...deps },
+  );
+  return { ...response, data: JSON.parse(response.body) };
+};
+const plain = (x) => JSON.parse(JSON.stringify(x));
+const local = plain(buildPlan(profile, sample, week, {}, {}));
+
+for (const city of ["Pune", "mumbai", "Delhi", undefined]) {
+  const { statusCode, headers, data } = await post({
+    ...request,
+    profile: { ...profile, city },
+  });
+  assert.equal(statusCode, 200, city);
+  assert.equal(headers["cache-control"], "no-store");
+  assert.deepEqual(data, { plan: local, suppressed: false });
+}
+assert.equal(
+  (await post({ ...request, profile: { ...profile, health: {} } })).data
+    .suppressed,
+  false,
+);
+console.log("PASS · /plan for three cities, matching the browser planner");
+
+for (const body of [
+  "{",
+  "null",
+  "[]",
+  "",
+  "x".repeat(64001),
+  {},
+  { ...request, confirmed: "true" },
+  { ...request, safetyBlocked: false },
+  { ...request, options: { safetyBlocked: false } },
+  { ...request, profile: { ...profile, safetyBlocked: false } },
+  { ...request, profile: { ...profile, city: "Nagpur" } },
+  { ...request, profile: { ...profile, city: "" } },
+  { ...request, profile: { ...profile, diet: "Keto" } },
+  { ...request, profile: { ...profile, health: [] } },
+  { ...request, profile: { ...profile, health: { allergies: "nuts" } } },
+  { ...request, profile: null },
+  { ...request, values: sample.slice(1) },
+  { ...request, values: ["11", ...sample.slice(1)] },
+  { ...request, days: week.slice(1) },
+  { ...request, days: Array(7).fill(null) },
+  { ...request, swaps: { "9-9": 1 } },
+  { ...request, options: null },
+  { ...request, options: { exclude: ["Caviar"] } },
+  { ...request, options: { festival: "xmas" } },
+  { ...request, options: { prices: { Tomato: { rate: -1 } } } },
+])
+  assert.equal((await post(body)).statusCode, 400, JSON.stringify(body));
+assert.equal((await planRoute({ rawPath: "/plan" })).statusCode, 404);
+console.log("PASS · /plan rejects malformed input and unknown cities");
+
+console.error = () => {};
+const assertSuppressed = async (body, deps) => {
+  const { statusCode, data } = await post(body, deps);
+  assert.equal(statusCode, 200);
+  assert.equal(data.suppressed, true);
+  assert.deepEqual(data.plan, []);
+  assert(data.review.length);
+};
+await assertSuppressed({ ...request, values: [7, ...sample.slice(1)] });
+await assertSuppressed({
+  ...request,
+  profile: { ...profile, health: { allergies: ["peanut"] } },
+});
+for (const evaluate of [
+  () => undefined,
+  () => ({ paused: "no", blocked: [], holdMovement: false }),
+  () => ({ paused: true, blocked: [], holdMovement: false }),
+  async () => {
+    throw Error("down");
+  },
+])
+  await assertSuppressed(request, { evaluate });
+const restricted = (
+  await post(request, {
+    evaluate: async () => ({
+      paused: false,
+      blocked: new Set(["Paneer", "Peanuts"]),
+      holdMovement: true,
+    }),
+  })
+).data;
+assert.equal(restricted.suppressed, false);
+for (const day of restricted.plan) {
+  assert.equal(day.routine[0], "Movement paused");
+  for (const meal of day.meals)
+    assert(!meal.items.some((n) => ["Paneer", "Peanuts"].includes(n)));
+}
+console.log("PASS · /plan safety is recomputed and fails closed");
+
+const feed = {
+  ...mockPrices(now, "Mumbai"),
+  prices: {
+    Onion: { ...good.prices.Onion, rate: 900 },
+    Tomato: { ...good.prices.Tomato, rate: 900 },
+    Carrot: { ...good.prices.Tomato, rate: 900 },
+  },
+};
+const clientPrices = { Rice: { rate: 9999 } };
+const mumbai = {
+  ...request,
+  profile: { ...profile, city: "Mumbai" },
+  options: { prices: clientPrices },
+};
+const priced = (
+  await post(mumbai, {
+    pricesUrl: base,
+    request: async (url) => {
+      assert.equal(url, "https://api.example/prices?city=mumbai");
+      return reply(feed)();
+    },
+  })
+).data.plan;
+assert.deepEqual(
+  priced,
+  plain(buildPlan(profile, sample, week, {}, { prices: feed.prices })),
+);
+assert.notDeepEqual(priced, local);
+for (const request of [
+  offline,
+  reply({ ...feed, expiresAt: new Date(now).toISOString() }),
+])
+  assert.deepEqual(
+    (await post(mumbai, { pricesUrl: base, request })).data.plan,
+    local,
+  );
+assert.deepEqual((await post(mumbai)).data.plan, local);
+console.error = logged;
+console.log(
+  "PASS · /plan live prices, catalogue fallback, client prices ignored",
+);
+
+for (const part of [
+  "PlanFunction",
+  "CodeUri: plan/",
+  "Path: /plan",
+  "PRICES_API_URL",
+])
+  assert(read("aws/planning-cloud.yaml").includes(part), part);

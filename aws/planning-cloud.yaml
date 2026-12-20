@@ -5,6 +5,11 @@ Parameters:
   WebOrigin:
     Type: String
     Default: http://localhost:5173
+  PricesApiUrl:
+    Type: String
+    Default: ''
+    AllowedPattern: '^$|^https://[^ ]+$'
+    Description: Base URL serving GET /prices. Empty means catalogue estimates.
 Resources:
   Forecasts:
     Type: AWS::DynamoDB::Table
@@ -23,8 +28,8 @@ Resources:
       StageName: '$default'
       CorsConfiguration:
         AllowOrigins: [!Ref WebOrigin]
-        AllowHeaders: [content-type]
-        AllowMethods: [GET, OPTIONS]
+        AllowHeaders: [authorization, content-type]
+        AllowMethods: [GET, POST, OPTIONS]
       DefaultRouteSettings:
         ThrottlingBurstLimit: 10
         ThrottlingRateLimit: 5
@@ -51,6 +56,21 @@ Resources:
         Refresh:
           Type: Schedule
           Properties: {Schedule: 'rate(30 minutes)', Enabled: true}
+  PlanFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: plan/
+      Handler: index.handler
+      Runtime: nodejs24.x
+      Timeout: 10
+      MemorySize: 256
+      Environment:
+        Variables:
+          PRICES_API_URL: !Ref PricesApiUrl
+      Events:
+        Plan:
+          Type: HttpApi
+          Properties: {ApiId: !Ref Api, Method: POST, Path: /plan}
 Outputs:
   ApiBase:
     Value: !Sub 'https://${Api}.execute-api.${AWS::Region}.${AWS::URLSuffix}'
