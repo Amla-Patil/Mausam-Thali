@@ -84,6 +84,8 @@ Resources:
     Type: AWS::Cognito::UserPool
     Condition: UseCognito
     Properties:
+      # Managed login needs the Essentials tier.
+      UserPoolTier: ESSENTIALS
       UsernameAttributes: [email]
       UsernameConfiguration: {CaseSensitive: false}
       AutoVerifiedAttributes: [email]
@@ -98,6 +100,15 @@ Resources:
     Properties:
       Domain: !Ref LoginPrefix
       UserPoolId: !Ref UserPool
+      ManagedLoginVersion: 2
+  # Managed login shows no sign-in page without a style. Edit it in the console's branding editor.
+  LoginBranding:
+    Type: AWS::Cognito::ManagedLoginBranding
+    Condition: UseCognito
+    Properties:
+      UserPoolId: !Ref UserPool
+      ClientId: !Ref BrowserClient
+      UseCognitoProvidedValues: true
   BrowserClient:
     Type: AWS::Cognito::UserPoolClient
     Condition: UseCognito
