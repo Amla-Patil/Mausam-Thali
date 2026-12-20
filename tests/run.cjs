@@ -88,6 +88,17 @@ async function ui() {
   try {
     w.eval($("script").textContent);
     await tick();
+    // A first visit is empty. Fictional data needs an explicit click.
+    check(/Finish setting up your plan/);
+    assert.equal($(".meal"), null);
+    await go("Profile");
+    assert.deepEqual(
+      ["age", "height", "weight"].map((n) => $(`input[name=${n}]`).value),
+      ["", "", ""],
+    );
+    await go("Today");
+    await click(btn("Explore with fictional demo data"));
+    assert.equal($("aside .chip").textContent, "Demo");
     const slide = async (h) => {
       const range = $("#clockPreview");
       Object.getOwnPropertyDescriptor(

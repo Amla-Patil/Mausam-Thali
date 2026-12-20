@@ -62,3 +62,10 @@
     white-space: normal;
   }
 }
+.accountHero {
+  border-top: 4px solid var(--green);
+}
+.accountState {
+  font-size: 0.88rem;
+  margin: 0;
+}

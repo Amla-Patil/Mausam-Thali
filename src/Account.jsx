@@ -55,7 +55,7 @@ export function Account() {
   const chosen = selectedProfile(c, selected);
   return (
     <div className="stack account">
-      <section className="card stack">
+      <section className="card stack accountHero">
         <h2>
           {user ? "Your account" : "Guest mode"} ·{" "}
           {connected ? (user ? "Connected" : "Online") : "Offline"}
@@ -70,7 +70,14 @@ export function Account() {
               session. Guest data is not transferred.
             </p>
             <div className="pills">
-              <button onClick={() => c.go("Today")}>Continue as Guest</button>
+              <button className="primary" onClick={() => c.go("Today")}>
+                Continue as Guest
+              </button>
+              {c.canDemo && (
+                <button onClick={c.loadDemo}>
+                  Explore with fictional demo data
+                </button>
+              )}
               <button
                 disabled={!configured || !connected || busy}
                 onClick={() => run(login)}
@@ -78,11 +85,14 @@ export function Account() {
                 Sign in / Sign up
               </button>
             </div>
-            <small>
+            <p className="accountState">
+              <span className="chip">
+                {configured ? "Sign-in available" : "Sign-in off"}
+              </span>{" "}
               {configured
                 ? "Cognito handles registration, email verification and sign-in. Choose Forgot your password on the sign-in page to receive a reset code."
                 : "Accounts are disabled in this build. Guest features remain available."}
-            </small>
+            </p>
           </>
         ) : (
           <>

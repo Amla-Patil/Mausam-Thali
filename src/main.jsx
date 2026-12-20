@@ -28,7 +28,8 @@ import { useSeasons, SeasonPicker } from "./Seasons";
 import PlanningApp from "./planning/ui/PlanningApp.jsx";
 
 const screens = { Today, "Week plan": Week, Move, Report, Doctors, Profile };
-const initial = {
+// Fictional values. They enter the app only through loadDemo.
+const fictional = {
   age: 32,
   height: 165,
   weight: 60,
@@ -36,7 +37,7 @@ const initial = {
   goal: "General health",
   city: "Pune",
 };
-const empty = { ...initial, age: "", height: "", weight: "" };
+const empty = { ...fictional, age: "", height: "", weight: "" };
 
 function useForecast() {
   const [online, setOnline] = useState(
@@ -102,11 +103,11 @@ function App({ fresh, onReset, account }) {
   const [page, setPage] = useState(
     account.user || account.notice ? "Account" : fresh ? "Profile" : "Today",
   );
-  const [profile, setProfile] = useState(fresh ? empty : initial);
+  const [profile, setProfile] = useState(empty);
   const [report, setReport] = useState({
-    numbers: fresh ? Array(6).fill(null) : sample,
-    confirmed: !fresh,
-    demo: !fresh,
+    numbers: Array(6).fill(null),
+    confirmed: false,
+    demo: false,
   });
 
   const [message, setMessage] = useState("");
@@ -246,6 +247,15 @@ function App({ fresh, onReset, account }) {
     setPicks({});
     setDay(0);
   }
+  // Offered to guests who have typed nothing, so it never replaces or uploads real data.
+  const canDemo =
+    !account.user && profile.age === "" && numbers.every((n) => n === null);
+  function loadDemo() {
+    setProfile(fictional);
+    setReport({ numbers: sample, confirmed: true, demo: true });
+    setMessage("");
+    setPage("Today");
+  }
   function confirm() {
     if (
       !results.ready ||
@@ -293,6 +303,8 @@ function App({ fresh, onReset, account }) {
       setPage("Profile");
     },
     ...studio,
+    canDemo,
+    loadDemo,
     picks,
     safety: evaluateHealth(profile.health, profile.diet, options.exclude),
     readFood,
@@ -477,9 +489,24 @@ function App({ fresh, onReset, account }) {
                 <h2>
                   {busy ? "Processing report…" : "Finish setting up your plan"}
                 </h2>
-                <button onClick={() => setPage("Report")}>
-                  Review and confirm values →
-                </button>
+                <div className="pills">
+                  {canDemo && (
+                    <>
+                      <button
+                        className="primary"
+                        onClick={() => setPage("Profile")}
+                      >
+                        Set up my profile
+                      </button>
+                      <button onClick={loadDemo}>
+                        Explore with fictional demo data
+                      </button>
+                    </>
+                  )}
+                  <button onClick={() => setPage("Report")}>
+                    Review and confirm values →
+                  </button>
+                </div>
               </section>
             )
           ) : (
