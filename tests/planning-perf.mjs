@@ -181,6 +181,8 @@ async function bench(name, budget, run, times = 25) {
     worst = spent[times - 1];
   results.push({
     name,
+    samples: times,
+    p95Ms: +spent[Math.ceil(times*0.95)-1].toFixed(2),
     medianMs: +median.toFixed(2),
     worstMs: +worst.toFixed(2),
     budgetMs: budget,

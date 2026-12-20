@@ -23,7 +23,7 @@ function Assert-MausamExit {
 }
 $identity = Invoke-MausamAws sts get-caller-identity
 Write-Host "AWS account $($identity.Account), region $Region"
-$all = (Invoke-MausamAws cloudformation describe-stacks).Stacks
+$all = (Invoke-MausamAws cloudformation describe-stacks --query 'Stacks[].{StackName:StackName,Description:Description,StackStatus:StackStatus}')
 $found = @()
 foreach ($item in $all) {
   $name = $item.StackName
@@ -49,6 +49,7 @@ if ($Create) {
   $template = 'template'
 } else {
   if (!$target -or $target.Template -eq 'unrecognized') { throw 'No matching known stack. Inspect the inventory.' }
+  if ($target.Status -notin @('CREATE_COMPLETE','UPDATE_COMPLETE','UPDATE_ROLLBACK_COMPLETE','IMPORT_COMPLETE')) { throw 'Check the current CloudFormation status before deployment.' }
   $template = $target.Template
 }
 if (!$ArtifactBucket -and !$UseManagedBucket) { throw 'Choose an existing deployment bucket with -ArtifactBucket or explicitly use -UseManagedBucket.' }
@@ -59,6 +60,8 @@ if ($EnablePlanningAI) {
   $null = Invoke-MausamAws bedrock get-inference-profile --inference-profile-identifier global.amazon.nova-2-lite-v1:0
 }
 $source = "aws/$template.yaml"
+node tests/release.mjs
+Assert-MausamExit
 node aws/plan/sync.cjs --check
 Assert-MausamExit
 sam validate --lint -t $source --region $Region
@@ -79,6 +82,6 @@ if ($template -eq 'template') {
 Write-Host "ApiBase $endpoint"
 node scripts/smoke.mjs $endpoint $template $ai
 Assert-MausamExit
-npm run build
+npm.cmd run build
 Assert-MausamExit
 Write-Host 'Backend smoke checks passed. Publish dist to your existing site, then check its origin in a fresh browser session.'

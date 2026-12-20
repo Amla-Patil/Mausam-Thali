@@ -7,6 +7,11 @@ Parameters:
     AllowedValues: ['true', 'false']
     Default: 'false'
     Description: Enable paid global Nova inference for the public three-city planner.
+  WarmPriceCache:
+    Type: String
+    AllowedValues: ['true', 'false']
+    Default: 'false'
+    Description: Opt into daily wholesale price requests without visitors.
   WarmWeatherCache:
     Type: String
     AllowedValues: ['true', 'false']
@@ -81,6 +86,7 @@ Parameters:
     Type: String
     Default: ''
 Conditions:
+  PriceCacheEnabled: !Equals [!Ref WarmPriceCache, 'true']
   WarmCacheEnabled: !Equals [!Ref WarmWeatherCache, 'true']
   PlanningAI: !Equals [!Ref EnablePlanningAI, 'true']
   UseCognito: !And
@@ -497,7 +503,7 @@ Resources:
           Properties: {ApiId: !Ref Api, Method: GET, Path: /prices}
         Refresh:
           Type: Schedule
-          Properties: {Schedule: 'rate(1 day)', Enabled: true}
+          Properties: {Schedule: 'rate(1 day)', State: !If [PriceCacheEnabled, ENABLED, DISABLED]}
   ReportApi:
     Type: AWS::Serverless::HttpApi
     Condition: ReportsConfigured
