@@ -1,0 +1,27 @@
+name: CI
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Plan Lambda core is in sync
+        run: node aws/plan/sync.cjs --check
+      - run: npm test
+      - name: API core is in sync
+        run: git diff --exit-code aws/api/core aws/api/provider.mjs aws/api/cities.mjs
+      - run: node tests/planning-cloud.mjs
+      - run: node tests/planning-perf.mjs
+      - run: node tests/planning-ui.cjs
+      - run: node tests/adversarial-eval.mjs
+      - run: npm run build

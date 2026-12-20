@@ -29,11 +29,24 @@ const files = [
   ["src/planning/cities.js", "aws/weather/cities.mjs"],
 ];
 
-if (require.main === module)
+// `--check` changes nothing and fails if a copy is missing or out of date.
+if (require.main === module) {
+  const check = process.argv.includes("--check");
+  const text = (file) => fs.readFileSync(file, "utf8").replace(/\r\n/g, "\n");
+  const drift = [];
   for (const [from, to] of files) {
+    const source = path.join(__dirname, "../..", from);
     const target = path.join(__dirname, "core", to);
-    fs.mkdirSync(path.dirname(target), { recursive: true });
-    fs.copyFileSync(path.join(__dirname, "../..", from), target);
+    if (!check) {
+      fs.mkdirSync(path.dirname(target), { recursive: true });
+      fs.copyFileSync(source, target);
+    } else if (!fs.existsSync(target) || text(source) !== text(target))
+      drift.push(to);
   }
+  if (drift.length) {
+    console.error("aws/plan/core is out of date: " + drift.join(", "));
+    process.exit(1);
+  }
+}
 
 module.exports = { files };
