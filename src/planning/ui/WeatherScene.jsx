@@ -1,21 +1,33 @@
-import { useEffect } from "react";
+import Landscape from "../../Landscape";
 import WeatherCanvas from "../../WeatherCanvas";
-import { sceneState } from "../scene.js";
+import { useSky } from "../../useSky";
 
-// Reuses the existing canvas and season themes, adding twilight and smog layers.
-export default function WeatherScene({ day, clock, paused }) {
-  const { theme, phase, haze } = sceneState(day, clock);
-  useEffect(() => {
-    const root = document.documentElement;
-    root.dataset.scene = theme;
-    root.dataset.dusk = phase === "night" ? "yes" : "no";
-    root.dataset.motion = paused ? "off" : "on";
-  }, [theme, phase, paused]);
+export default function WeatherScene({ day, clock, paused, city, source }) {
+  const theme = useSky(day, clock, paused);
   return (
     <>
       <WeatherCanvas theme={theme} page="planner" paused={paused} />
-      <div className={"psky " + phase} aria-hidden="true" />
-      {haze > 0 && <div className={"psmog level" + haze} aria-hidden="true" />}
+      <div className="hero">
+        <Landscape theme={theme} />
+        <section>
+          <div className="line">
+            {city} · {clock} IST
+          </div>
+          <div className="temp">
+            {day.temp}°<sup>C</sup>
+          </div>
+          <div>
+            {source} · US AQI {day.aqi ?? "unavailable"}
+          </div>
+          <strong role="status">
+            {day.aqi > 100
+              ? "High AQI · Stay indoors"
+              : day.stale
+                ? "Stale forecast · Stay indoors"
+                : ""}
+          </strong>
+        </section>
+      </div>
     </>
   );
 }

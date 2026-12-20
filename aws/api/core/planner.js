@@ -60,6 +60,8 @@ function classifyWeather(day) {
     aqi,
     condition: kind(day?.code),
     inside:
+      day?.stale === true ||
+      day?.rainfall >= 0.5 ||
       aqi === null ||
       temp === null ||
       aqi > 100 ||

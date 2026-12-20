@@ -33,6 +33,7 @@ export function recommend({
   const hottest = Math.max(weather.temp ?? -99, ...temps(9, 19));
   const coolest = Math.min(weather.temp ?? 99, ...temps(6, 10));
   const rain =
+    day?.rainfall >= 0.5 ||
     ["rain", "storm", "snow"].includes(weather.condition) ||
     finite(hours.slice(6, 20).map((h) => h?.rainfall)).reduce(
       (a, b) => a + b,

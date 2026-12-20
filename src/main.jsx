@@ -11,8 +11,8 @@ import { createBrowser } from "./Recipes";
 import { applyRecipes } from "./recipePlan";
 import { priceOptions } from "./services.js";
 import { Studio, useStudio } from "./Studio";
-import { atHour, puneClock } from "./conditions";
-import { dateAt } from "../aws/weather/provider.mjs";
+import { atHour } from "./conditions";
+import { useCityTime } from "./useSky";
 import { createRoot } from "react-dom/client";
 import { useState, useEffect, useRef, useMemo } from "react";
 import { Context, Icon, Warning, Modal } from "./ui";
@@ -44,33 +44,13 @@ function useForecast() {
   const [online, setOnline] = useState(
     Boolean(API_BASE) || window.location.protocol.startsWith("http"),
   );
-  const [stamp, setStamp] = useState(() => dateAt(Date.now()));
-  useEffect(() => {
-    function tick() {
-      setStamp(dateAt(Date.now()));
-    }
-    const midnight = setInterval(tick, 30000);
-    const refresh = setInterval(() => setVersion((v) => v + 1), 30 * 60000);
-    function resume() {
-      if (!document.hidden) {
-        tick();
-        setVersion((v) => v + 1);
-      }
-    }
-    document.addEventListener("visibilitychange", resume);
-    return () => {
-      clearInterval(midnight);
-      clearInterval(refresh);
-      document.removeEventListener("visibilitychange", resume);
-    };
-  }, []);
-
+  const { clock, version, refresh } = useCityTime();
   const [feed, setFeed] = useState(() => ({
     days: sampleWeather(),
     source: "Sample",
   }));
   const [loading, setLoading] = useState(Boolean(API_BASE));
-  const [version, setVersion] = useState(0);
+
   useEffect(() => {
     if (!online) {
       setLoading(false);
@@ -79,7 +59,15 @@ function useForecast() {
     }
     let active = true;
     setLoading(true);
-    getWeather(API_BASE || "direct").then((result) => {
+    const base = API_BASE || import.meta.env?.VITE_PLAN_API_BASE;
+    getWeather(base || "direct").then(async (result) => {
+      if (
+        active &&
+        base &&
+        result.error &&
+        location.protocol.startsWith("http")
+      )
+        result = await getWeather("direct");
       if (active) {
         setFeed(result);
         setLoading(false);
@@ -88,13 +76,14 @@ function useForecast() {
     return () => {
       active = false;
     };
-  }, [version, online, stamp]);
+  }, [version, online]);
   return {
     feed,
     loading,
     online,
     setOnline,
-    refresh: () => setVersion((v) => v + 1),
+    clock,
+    refresh,
   };
 }
 
@@ -141,21 +130,11 @@ function App({ fresh, onReset, account, cleanup }) {
   }
   const [day, setDay] = useState(0),
     [checked, setChecked] = useState(new Set());
-  const [dark, setDark] = useState(false),
-    [modal, setModal] = useState(null);
+  const [modal, setModal] = useState(null);
   const heading = useRef(null);
-  const { feed, loading, refresh, online, setOnline } = useForecast();
-  const [clock, setClock] = useState(puneClock);
+  const { feed, loading, refresh, online, setOnline, clock } = useForecast();
+
   const [preview, setPreview] = useState(null);
-  useEffect(() => {
-    const tick = () => setClock(puneClock());
-    const timer = setInterval(tick, 10000);
-    document.addEventListener("visibilitychange", tick);
-    return () => {
-      clearInterval(timer);
-      document.removeEventListener("visibilitychange", tick);
-    };
-  }, []);
   const time =
     preview === null ? clock : String(preview).padStart(2, "0") + ":00";
   const hour = time.slice(0, 2);
@@ -271,9 +250,7 @@ function App({ fresh, onReset, account, cleanup }) {
     [basePlan, picks, profile.diet, options, results, profile.health],
   );
   const studio = useStudio(plan, access);
-  useEffect(() => {
-    document.documentElement.classList.toggle("dark", dark);
-  }, [dark]);
+
   useEffect(() => {
     window.scrollTo(0, 0);
     heading.current?.focus({ preventScroll: true });
@@ -564,14 +541,9 @@ function App({ fresh, onReset, account, cleanup }) {
                       : "Confirmed report"
                     : "Review report"}
               </button>
-              <button
-                className="icon"
-                aria-label="Toggle dark mode"
-                aria-pressed={dark}
-                onClick={() => setDark(!dark)}
-              >
-                <Icon name="moon" />
-              </button>
+              <a className="link" href="#planner">
+                3-city planner
+              </a>
             </div>
           </header>
           <SeasonPicker />
@@ -624,7 +596,6 @@ function App({ fresh, onReset, account, cleanup }) {
         </main>
         <footer>
           Food and fitness guidance, not medical advice.
-          <a href="#planner">3-city planner</a>
           <button
             className="link"
             onClick={

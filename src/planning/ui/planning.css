@@ -69,26 +69,6 @@
 .planner progress {
   width: 100%;
 }
-.psky,
-.psmog {
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  z-index: 2;
-}
-.psky.dawn {
-  background: linear-gradient(#ffb47a33, transparent 60%);
-}
-.psky.dusk {
-  background: linear-gradient(#8a5cc733, #ff8a5c22 55%, transparent);
-}
-.psmog {
-  background: linear-gradient(transparent 20%, #9a8f7a);
-  opacity: 0.18;
-}
-.psmog.level2 {
-  opacity: 0.32;
-}
 .pevidence {
   max-height: 320px;
   overflow: auto;

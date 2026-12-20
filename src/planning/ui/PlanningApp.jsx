@@ -1,6 +1,6 @@
 // Standalone 3-city planner at #planner. Demo inputs: the real profile and report screens are merged later.
-import { useEffect, useRef, useState } from "react";
-import { puneClock } from "../../conditions";
+import { useEffect, useRef, useState, useMemo } from "react";
+import { useCityTime } from "../../useSky";
 import { assess } from "../../planner.js";
 import { sample } from "../../data.js";
 import { cities } from "../cities.js";
@@ -22,10 +22,6 @@ const reports = {
   inRange: ["Sample report (all in range)", [14, 30, 650, 70, 90, 3]],
 };
 const tabs = ["Dashboard", "Meals", "Exercise", "Shopping"];
-const sameMeals = (a, b) =>
-  JSON.stringify(a.map((d) => d.meals.map((m) => [m.name, m.items]))) ===
-  JSON.stringify(b.map((d) => d.meals.map((m) => [m.name, m.items])));
-
 export default function PlanningApp() {
   const [tab, setTab] = useState(tabs[0]);
   const [city, setCity] = useState("Pune");
@@ -37,8 +33,9 @@ export default function PlanningApp() {
     restricted: false,
     festival: "",
     budget: 0,
+    household: 1,
   });
-  const [feed, setFeed] = useState(null);
+  const [rawFeed, setFeed] = useState(null);
   const [history, setHistory] = useState(emptyHistory);
   const result = history.current;
   const [prices, setPrices] = useState({
@@ -55,31 +52,60 @@ export default function PlanningApp() {
   const [locks, setLocks] = useState({});
   const [released, setReleased] = useState([]);
   const [paused, setPaused] = useState(false);
-  const [clock, setClock] = useState(puneClock);
+  const { clock, version } = useCityTime();
+  const hour = Number(clock.slice(0, 2));
+  const feed = useMemo(
+    () =>
+      rawFeed && {
+        ...rawFeed,
+        days: rawFeed.days.map((day, i) =>
+          i ? day : { ...day, ...day.hours[hour] },
+        ),
+      },
+    [rawFeed, hour],
+  );
   // Inputs of the plan on screen, sent back so the next one can explain its changes.
   const shown = useRef(null);
-  const exclude = parsePantry(settings.avoid).slice(0, 10);
+  const exclude = [...new Set(parsePantry(settings.avoid))];
+  const unknown = settings.avoid
+    .split(",")
+    .filter((x) => x.trim() && !parsePantry(x).length);
+  const invalid = unknown.length > 0 || exclude.length > 10;
   const update = (change) => setSettings((s) => ({ ...s, ...change }));
 
   useEffect(() => {
-    const timer = setInterval(() => setClock(puneClock()), 60000);
-    return () => clearInterval(timer);
-  }, []);
+    let active = true;
+    loadWeather(city).then((f) => {
+      if (active) setFeed({ ...f, city });
+    });
+    return () => {
+      active = false;
+    };
+  }, [city, version]);
 
   useEffect(() => {
     let active = true;
     setPrices({ prices: {}, priceStatus: "estimate" });
-    loadWeather(city).then((f) => active && setFeed({ ...f, city }));
+
     getPrices(city, { base: BASE }).then((p) => active && setPrices(p));
     return () => {
       active = false;
     };
-  }, [city]);
+  }, [city, version]);
 
   const { diet, goal, report, restricted, festival, budget } = settings;
   const excluded = exclude.join();
+  const perPerson = budget ? budget / settings.household : 0;
+  const basket = JSON.stringify(
+    result?.plan?.map((d) => d.meals.map((m) => [m.items, m.weights])),
+  );
+  useEffect(
+    () => setCart((c) => ({ ...c, quantities: {}, purchased: [] })),
+    [basket, settings.household, city],
+  );
+
   useEffect(() => {
-    if (feed?.city !== city) return;
+    if (feed?.city !== city || invalid) return;
     let active = true;
     const rules = {
       diet,
@@ -92,7 +118,7 @@ export default function PlanningApp() {
       values: reports[report][1],
       days: feed.days,
       options: {
-        budget,
+        budget: perPerson,
         festival,
         exclude: excluded ? excluded.split(",") : [],
       },
@@ -147,7 +173,8 @@ export default function PlanningApp() {
     report,
     restricted,
     festival,
-    budget,
+    perPerson,
+    invalid,
     excluded,
     locks,
   ]);
@@ -167,7 +194,7 @@ export default function PlanningApp() {
   }
 
   const today = feed?.days[0];
-  const now = today && { ...today, ...today.hours?.[+clock.slice(0, 2)] };
+  const now = feed?.city === city && today;
   const ready = feed?.city === city && result?.city === city;
   // A health declaration hides a plan at once, without waiting for the next answer.
   const blocked = restricted || result?.suppressed;
@@ -191,7 +218,6 @@ export default function PlanningApp() {
 
   return (
     <main className="planner">
-      {now && <WeatherScene day={now} clock={clock} paused={paused} />}
       <header className="row">
         <div>
           <div className="eyebrow">Mausam Thali · demo</div>
@@ -217,9 +243,18 @@ export default function PlanningApp() {
           aria-pressed={paused}
           onClick={() => setPaused(!paused)}
         >
-          {paused ? "▷ Resume animation" : "Ⅱ Pause animation"}
+          {paused ? "Resume animation" : "Pause animation"}
         </button>
       </div>
+      {now && (
+        <WeatherScene
+          city={city}
+          source={feed.stale ? "Stale forecast" : feed.source}
+          day={now}
+          clock={clock}
+          paused={paused}
+        />
+      )}
       <details className="card">
         <summary>Demo profile and report</summary>
         <div className="pfields">
@@ -267,8 +302,21 @@ export default function PlanningApp() {
             </select>
           </label>
           <label>
+            Household servings
+            <select
+              name="household"
+              value={settings.household}
+              onChange={(e) => update({ household: Number(e.target.value) })}
+            >
+              {Array.from({ length: 10 }, (_, i) => (
+                <option key={i}>{i + 1}</option>
+              ))}
+            </select>
+          </label>
+          <label>
             Foods to avoid
             <input
+              aria-invalid={invalid}
               value={settings.avoid}
               maxLength={300}
               placeholder="Peanuts, Til"
@@ -298,14 +346,26 @@ export default function PlanningApp() {
           </button>
         ))}
       </div>
-      {!ready ? (
+      {invalid ? (
+        <p role="alert" className="card">
+          Planning paused.{" "}
+          {unknown.length
+            ? "Unknown food: " +
+              unknown.join(", ") +
+              ". Use exact catalogue names."
+            : "Choose up to ten exclusions."}
+        </p>
+      ) : !ready ? (
         <p className="card" role="status">
           Loading {city}…
         </p>
       ) : tab === "Dashboard" ? (
         <>
           <Dashboard feed={feed} today={now} city={city} />
-          <Evidence />
+          <details>
+            <summary>Safety checks and evaluation</summary>
+            <Evidence />
+          </details>
         </>
       ) : blocked ? (
         <section className="card stack" role="alert">
@@ -338,6 +398,7 @@ export default function PlanningApp() {
       ) : (
         <Shopping
           plan={result.plan}
+          household={settings.household}
           cart={cart}
           setCart={setCart}
           prices={prices}

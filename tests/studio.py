@@ -8,7 +8,8 @@ with sync_playwright() as p:
   t.set_default_timeout(3500)
   errors=[]
   t.on('pageerror',lambda e:errors.append(str(e)))
-  t.goto(os.getenv('DEMO_URL') or (Path(__file__).resolve().parents[1]/'Mausam-Thali-Offline.html').as_uri())
+  if os.getenv('DEMO_URL'): t.goto(os.getenv('DEMO_URL'))
+  else: t.set_content((Path(__file__).resolve().parents[1] / "Mausam-Thali-Offline.html").read_text(encoding="utf-8"))
   def click(x): t.get_by_text(x,exact=True).first.click()
   def tab(x): t.locator('nav').get_by_text(x,exact=True).click()
   def fits(): assert t.evaluate('document.documentElement.scrollWidth<=innerWidth'),w

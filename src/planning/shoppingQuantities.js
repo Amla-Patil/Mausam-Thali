@@ -22,9 +22,19 @@ export function changeQuantity(quantities, name, current, change) {
 
 export function shoppingList(
   plan,
-  { quantities = {}, pantry = {}, purchased = [], prices = {} } = {},
+  {
+    household = 1,
+    quantities = {},
+    pantry = {},
+    purchased = [],
+    prices = {},
+  } = {},
 ) {
-  const planned = new Map(shoppingCart(plan).map((x) => [x.name, x.grams]));
+  if (!Number.isInteger(household) || household < 1 || household > 10)
+    throw new RangeError("Invalid household");
+  const planned = new Map(
+    shoppingCart(plan).map((x) => [x.name, x.grams * household]),
+  );
   const bought = new Set(purchased);
   const names = new Set([
     ...planned.keys(),

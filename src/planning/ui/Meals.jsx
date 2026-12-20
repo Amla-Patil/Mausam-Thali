@@ -134,7 +134,7 @@ export default function Meals({
             </select>
           </label>
           <label>
-            Weekly budget (₹)
+            Weekly household budget (₹)
             <input
               name="budget"
               type="number"
@@ -168,7 +168,8 @@ export default function Meals({
         )}
         {optimization && (
           <p role="status">
-            ₹{optimization.afterCost} this week, was ₹{optimization.beforeCost}.{" "}
+            ₹{optimization.afterCost} per person this week, was ₹
+            {optimization.beforeCost}.{" "}
             {optimization.withinBudget ? "Within budget." : "Over budget."}{" "}
             Variety score {optimization.varietyScore}/100.
           </p>
@@ -259,7 +260,7 @@ export default function Meals({
             <strong>
               {m.key} · {m.name}
             </strong>
-            <span>₹{m.cost}</span>
+            <span>₹{m.cost} / person</span>
             <small>{m.items.join(", ")}</small>
             <small>{m.why}</small>
             <button
@@ -274,6 +275,12 @@ export default function Meals({
         ))}
       </section>
       <Substitute
+        key={JSON.stringify([
+          plan[day].meals,
+          settings.exclude,
+          settings.diet,
+          city,
+        ])}
         settings={settings}
         city={city}
         restricted={restricted}

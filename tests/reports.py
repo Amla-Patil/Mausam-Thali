@@ -35,7 +35,8 @@ with sync_playwright() as runner:
     mixed = page.pdf()
     page.set_content(first + "<p>Fictional laboratory letterhead</p>")
     unreadable = page.pdf()
-    page.goto((Path(__file__).resolve().parents[1] / "Mausam-Thali-Offline.html").as_uri())
+    if os.getenv('OFFLINE_URL'): page.goto(os.getenv('OFFLINE_URL'))
+    else: page.set_content((Path(__file__).resolve().parents[1] / "Mausam-Thali-Offline.html").read_text(encoding="utf-8"))
 
     def nav(name):
         page.locator("nav").get_by_text(name, exact=True).click()

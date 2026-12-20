@@ -1,8 +1,16 @@
 import { changeQuantity, shoppingList } from "../shoppingQuantities.js";
 
-export default function Shopping({ plan, cart, setCart, prices, budget }) {
+export default function Shopping({
+  household,
+  plan,
+  cart,
+  setCart,
+  prices,
+  budget,
+}) {
   const { quantities, pantry, purchased } = cart;
   const list = shoppingList(plan, {
+    household,
     quantities,
     pantry,
     purchased,
@@ -19,6 +27,10 @@ export default function Shopping({ plan, cart, setCart, prices, budget }) {
         <h2>
           Total ≈ ₹<span data-total>{list.total}</span>
         </h2>
+        <small>
+          {household} serving(s) per meal · pantry deducted before purchase
+          edits
+        </small>
         <p>Still to buy ≈ ₹{list.remaining}</p>
         {budget > 0 && (
           <>
@@ -58,6 +70,14 @@ export default function Shopping({ plan, cart, setCart, prices, budget }) {
                   }
                 />
                 {item.name}
+                <small>
+                  {prices.prices[item.name]
+                    ? "₹" +
+                      prices.prices[item.name].rate +
+                      "/kg · " +
+                      prices.prices[item.name].date
+                    : "Estimated"}
+                </small>
               </label>
               <span className="pstep">
                 <button

@@ -140,7 +140,8 @@ async function ui() {
     await click(btn("Cold morning"));
     check(/Cold morning warm-up/);
     await go("Move");
-    assert.equal(all("details").length, 12);
+    assert.equal(all("details:not(.demoTools)").length, 12);
+    assert.equal($(".demoTools").open, false);
     await go("Week plan");
     assert.equal(all(".days button").length, 7);
     await click(all(".days button")[2]);
@@ -162,7 +163,7 @@ async function ui() {
     for (const screen of ["Today", "Week plan", "Move"]) {
       await go(screen);
       check(/Please see a doctor soon/);
-      assert(!$(".meal,.move,.shop,details:not(.studio details)"));
+      assert(!$(".meal,.move,.shop,details:not(.studio details, .demoTools)"));
     }
     await go("Doctors");
     assert.equal(all("article").length, 3);

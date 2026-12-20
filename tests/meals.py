@@ -9,10 +9,12 @@ with sync_playwright() as p:
   t=b.new_page(viewport={'width':width,'height':820})
   t.set_default_timeout(3500)
   t.on('pageerror',lambda e:errors.append(str(e)))
-  t.goto((Path(__file__).resolve().parents[1]/'Mausam-Thali-Offline.html').as_uri())
+  if os.getenv('OFFLINE_URL'): t.goto(os.getenv('OFFLINE_URL'))
+  else: t.set_content((Path(__file__).resolve().parents[1] / "Mausam-Thali-Offline.html").read_text(encoding="utf-8"))
   def action(name):
    t.get_by_role('button',name=name,exact=True).click()
   def dishes():return t.locator('.meal h3').all_inner_texts()
+  t.locator(".demoTools summary").click()
   action('Cold morning')
   assert 'ginger' in dishes()[0]
   action('Hot day')

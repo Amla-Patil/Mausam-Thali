@@ -108,11 +108,12 @@ function parseReportCSV(text) {
   return results;
 }
 
-// AWS API Gateway -> Lambda -> DynamoDB. Only public Pune weather crosses this boundary.
+// AWS API Gateway -> Lambda -> DynamoDB. Only public city weather crosses this boundary.
 async function getWeather(
   base = API_BASE,
   request = globalThis.fetch,
   now = Date.now(),
+  place = "Pune",
 ) {
   const offline = {
     days: sampleWeather(),
@@ -124,7 +125,7 @@ async function getWeather(
   let timer;
   try {
     let payload;
-    if (base === "direct") payload = await forecast(now, request);
+    if (base === "direct") payload = await forecast(now, request, place);
     else {
       const url = new URL(base.replace(/\/+$/, "") + "/weather");
       if (
@@ -132,6 +133,7 @@ async function getWeather(
         !["localhost", "127.0.0.1"].includes(url.hostname)
       )
         throw Error();
+      if (place !== "Pune") url.searchParams.set("city", place.toLowerCase());
       const controller = new AbortController();
       timer = setTimeout(() => controller.abort(), 8500);
       const response = await request(url.href, {
@@ -148,12 +150,13 @@ async function getWeather(
       !Number.isFinite(age) ||
       age < -300000 ||
       age > 10800000 ||
-      city !== "Pune" ||
+      city !== place ||
       scale !== "US AQI" ||
       !Array.isArray(days) ||
       days.length !== 7
     )
       throw Error();
+    const stale = payload.stale === true || age > 45 * 60000;
     const clean = days.map(({ date, temp, aqi, hours, sunrise, sunset }, i) => {
       const expected = new Date(now + 19800000 + i * 86400000)
         .toISOString()
@@ -186,10 +189,20 @@ async function getWeather(
         )
       )
         throw Error();
-      return { date, temp, aqi, hours, sunrise, sunset };
+      return {
+        date,
+        temp,
+        aqi,
+        hours,
+        sunrise,
+        sunset,
+        ...(stale && { stale: true }),
+      };
     });
     return {
       days: clean,
+      fetchedAt,
+      stale,
       source: "Open-Meteo",
       updated: new Date(fetchedAt).toLocaleTimeString("en-IN", {
         timeZone: "Asia/Kolkata",

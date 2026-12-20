@@ -1,6 +1,6 @@
 // Network with on-device fallbacks. A server answer of "paused" is always respected.
-import { forecast } from "../../../aws/weather/provider.mjs";
-import { API_BASE, sampleWeather } from "../../services.js";
+import { dateAt } from "../../../aws/weather/provider.mjs";
+import { API_BASE, getWeather, sampleWeather } from "../../services.js";
 import { makePlan, replan } from "../replan.js";
 import { toSafety } from "../safetyAdapter.js";
 import { substituteRules } from "../substituteRules.js";
@@ -10,8 +10,6 @@ export const BASE = (
   API_BASE ||
   ""
 ).replace(/\/+$/, "");
-const HOUR = 3600000;
-
 async function json(url, options, timeout) {
   const response = await fetch(url, {
     ...options,
@@ -22,42 +20,17 @@ async function json(url, options, timeout) {
   return response.json();
 }
 
-function checked(data, now) {
-  const age = now - Date.parse(data?.fetchedAt);
-  if (
-    !(age > -300000 && age < 3 * HOUR) ||
-    data.days?.length !== 7 ||
-    !data.days.every(
-      (d) =>
-        /^\d{4}-\d{2}-\d{2}$/.test(d.date) &&
-        Number.isFinite(d.temp) &&
-        d.hours?.length === 24,
-    )
-  )
-    throw Error("Unverified forecast");
-  const stale = data.stale === true || age > 0.75 * HOUR;
-  return {
-    source: "Open-Meteo",
-    fetchedAt: data.fetchedAt,
-    stale,
-    days: stale ? data.days.map((d) => ({ ...d, stale: true })) : data.days,
-  };
-}
-
 export async function loadWeather(city, now = Date.now()) {
-  const tries = [];
-  if (BASE)
-    tries.push(() =>
-      json(BASE + "/weather?city=" + city.toLowerCase(), {}, 8500),
-    );
-  if (globalThis.location?.protocol.startsWith("http"))
-    tries.push(() => forecast(now, fetch, city));
-  for (const attempt of tries)
-    try {
-      return checked(await attempt(), now);
-    } catch {
-      // Try the next source.
-    }
+  const sources = BASE ? [BASE] : [];
+  if (globalThis.location?.protocol.startsWith("http")) sources.push("direct");
+  for (const base of sources) {
+    const result = await getWeather(base, globalThis.fetch, now, city);
+    if (result.source !== "Sample")
+      return {
+        ...result,
+        days: result.days.map((d) => ({ ...d, ...d.hours[10] })),
+      };
+  }
   return {
     source: "Sample",
     fetchedAt: null,
@@ -65,14 +38,14 @@ export async function loadWeather(city, now = Date.now()) {
     days: sampleWeather().map((d, i) => ({
       ...d,
       ...d.hours[10],
-      date: new Date(now + 19800000 + i * 86400000).toISOString().slice(0, 10),
+      date: dateAt(now, i),
     })),
   };
 }
 
 const post = (path, body) =>
   json(
-    BASE + path,
+    BASE + (import.meta.env?.VITE_PLAN_API_BASE ? "" : "/planning") + path,
     {
       method: "POST",
       headers: { "content-type": "application/json" },

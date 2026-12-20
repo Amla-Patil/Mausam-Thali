@@ -1,19 +1,12 @@
+import Landscape from "./Landscape";
 import { Recipes } from "./Recipes";
 import { priceLabel } from "./services";
 import { Studio } from "./Studio";
-import snowArt from "./assets/snow.svg";
-import rainArt from "./assets/rain.svg";
-import nightArt from "./assets/night.svg";
-import springArt from "./assets/spring.svg";
-import autumnArt from "./assets/autumn.svg";
 import { nextWindow } from "./conditions";
 
 import { useApp, Icon, Chip, Link } from "./ui";
 import { foods, labs, routines } from "./data";
 import { shoppingCart, downloadPlan, fmt } from "./shopping";
-import sun from "./assets/sun.svg";
-import coldArt from "./assets/chilly.svg";
-import smogArt from "./assets/inside.svg";
 import walker from "./assets/walk.svg";
 import breakfast from "./assets/meal0.svg";
 import lunch from "./assets/meal1.svg";
@@ -30,7 +23,10 @@ function Forecast() {
           : feed.error ||
             (feed.source === "Sample"
               ? "Offline sample · Pune"
-              : "Open-Meteo · CAMS · Updated " + feed.updated + " IST")}
+              : (feed.stale ? "Stale forecast · " : "") +
+                "Open-Meteo · CAMS · Updated " +
+                feed.updated +
+                " IST")}
         {source === "Simulation" ? " · Simulation on" : ""}
       </small>
       {feed.source !== "Sample" && (
@@ -55,21 +51,7 @@ function Forecast() {
   );
 }
 function Weather() {
-  const {
-    time,
-    preview,
-    setPreview,
-    days,
-    scenario,
-    setScenario,
-    seasons,
-    plan,
-    source,
-    smog,
-    cold,
-    setSmog,
-    setCold,
-  } = useApp();
+  const { time, days, seasons, plan, source } = useApp();
   const w = plan[0].weather;
   const paused = plan[0].routine[3] === "Paused";
   const today = days[0];
@@ -81,8 +63,9 @@ function Weather() {
     cloud: "Cloudy",
     clear: "Clear",
   }[w.condition];
-  const reason =
-    w.aqi === null
+  const reason = today.stale
+    ? "Forecast out of date."
+    : w.aqi === null
       ? "AQI unavailable."
       : w.aqi > 100
         ? "High US AQI · " + w.aqi + "."
@@ -91,23 +74,7 @@ function Weather() {
   return (
     <>
       <div className="hero">
-        <img
-          className="land"
-          src={
-            {
-              snow: snowArt,
-              autumn: autumnArt,
-              spring: springArt,
-              rain: rainArt,
-              night: nightArt,
-              mist: smogArt,
-              cloud: coldArt,
-              frost: coldArt,
-            }[seasons.theme] || sun
-          }
-          alt=""
-        />
-        <div className="air near" aria-hidden="true" />
+        <Landscape theme={seasons.theme} />
         <section>
           <div className="line location">
             <Icon name="pin" size={18} />
@@ -149,64 +116,7 @@ function Weather() {
               </b>
             </div>
           )}
-          <div className="switches">
-            <label>
-              <input
-                type="checkbox"
-                role="switch"
-                checked={smog}
-                onChange={(e) => setSmog(e.target.checked)}
-              />
-              Smoggy day
-            </label>
-          </div>
         </section>
-      </div>
-      <div className="timebar">
-        <label htmlFor="clockPreview">
-          {preview === null ? "Pune time" : "Preview"} · {time} IST
-        </label>
-        <input
-          type="range"
-          id="clockPreview"
-          min="0"
-          max="23"
-          step="1"
-          value={Number(time.slice(0, 2))}
-          aria-valuetext={time + " IST"}
-          onChange={(e) => setPreview(+e.target.value)}
-        />
-        <button
-          className="link"
-          disabled={preview === null}
-          onClick={() => setPreview(null)}
-        >
-          Now
-        </button>
-        <small>
-          Sunrise {today.sunrise} · Sunset {today.sunset}
-        </small>
-      </div>
-      <div
-        className="mealWeather"
-        role="group"
-        aria-label="Simulate today’s weather"
-      >
-        <strong>Simulate today</strong>
-        {[
-          ["forecast", "Forecast"],
-          ["cold", "Cold morning"],
-          ["rain", "Rainy day"],
-          ["hot", "Hot day"],
-        ].map(([id, label]) => (
-          <button
-            key={id}
-            aria-pressed={cold ? id === "cold" : scenario === id}
-            onClick={() => (id === "cold" ? setCold(!cold) : setScenario(id))}
-          >
-            {label}
-          </button>
-        ))}
       </div>
       <Forecast />
       {w.inside && (
