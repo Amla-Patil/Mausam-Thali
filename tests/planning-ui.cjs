@@ -15,7 +15,16 @@ async function open(hash) {
   w.fetch = () => Promise.reject(new Error("offline"));
   w.matchMedia ??= () => ({ matches: false, addEventListener() {} });
   w.eval(w.document.querySelector("script").textContent);
-  const tick = () => new Promise((resolve) => setTimeout(resolve, 80));
+  // Wait until the page stops changing: a fixed delay is too short on a slow runner.
+  const tick = async () => {
+    let before;
+    for (let i = 0; i < 100; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 120));
+      const now = w.document.body.innerHTML;
+      if (now === before) return;
+      before = now;
+    }
+  };
   await tick();
   const all = (s) => [...w.document.querySelectorAll(s)];
   const $ = (s) => w.document.querySelector(s);
@@ -138,5 +147,13 @@ async function open(hash) {
   }
 })().catch((error) => {
   console.error(error);
+  // CI logs need a sign-in; annotations are visible to anyone.
+  if (process.env.GITHUB_ACTIONS)
+    console.log(
+      "::error::" +
+        String(error.stack ?? error)
+          .slice(0, 900)
+          .replace(/\n/g, "%0A"),
+    );
   process.exit(1);
 });
