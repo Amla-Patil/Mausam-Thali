@@ -1571,3 +1571,55 @@ console.log("PASS · /plan diff is optional, validated and fits the body limit")
     assert.equal((await post({ ...body, locks: bad })).statusCode, 400);
   console.log("PASS · Locked meals are never overwritten");
 }
+
+// Undo restores the exact prior plan; a bad or unsafe re-plan never replaces a good one.
+{
+  const { accept, emptyHistory, undo, undoBlocker, validPlan } =
+    await import("../src/planning/history.js");
+  const { makePlan: build, lockKey } =
+    await import("../src/planning/replan.js");
+  const days = calm.map((d, i) => ({ ...d, date: "2026-12-" + (20 + i) }));
+  const safety = { safetyBlocked: false, blockedFoods: [] };
+  const make = (extra) => ({
+    ...build({
+      profile,
+      values: [14, 30, 650, 70, 90, 3],
+      days,
+      safety,
+      city: "Pune",
+      ...extra,
+    }),
+    city: "Pune",
+  });
+  const rules = { diet: "Veg" };
+  const a = make(),
+    b = make({ options: { budget: 1 } });
+  const exact = structuredClone(a);
+  let history = accept(emptyHistory, a, rules);
+  history = accept(history, b, rules);
+  assert.equal(history.previous, a);
+  assert.equal(undoBlocker(history, rules, {}, days), "");
+  assert.deepEqual(undo(history).current, exact);
+
+  // A broken re-plan keeps the last valid plan.
+  const broken = { ...b, plan: b.plan.slice(1) };
+  assert.equal(accept(history, broken, rules).current, b);
+  // Unless that plan breaks a new restriction too: then pause.
+  const used = b.plan[0].meals[0].items[0];
+  const strict = { diet: "Veg", exclude: [used] };
+  assert.equal(accept(history, broken, strict).current.suppressed, true);
+  // Undo is refused for a plan that breaks a current restriction or a lock.
+  const old = a.plan[0].meals[0].items[0];
+  assert(undoBlocker(history, { diet: "Veg", exclude: [old] }, {}, days));
+  const key = lockKey(days[0].date, "Breakfast");
+  assert.match(
+    undoBlocker(history, rules, { [key]: { name: "X", items: ["Til"] } }, days),
+    /Unlock X/,
+  );
+  // A safety pause wins and clears the way back.
+  const paused = accept(history, { plan: [], suppressed: true }, rules);
+  assert.equal(paused.current.suppressed, true);
+  assert.equal(paused.previous, null);
+  assert(!validPlan([], rules));
+  console.log("PASS · Undo and last-valid-plan rules");
+}

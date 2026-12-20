@@ -100,8 +100,20 @@ export default function Meals({
   locks,
   toggleLock,
   released,
+  notice,
+  canUndo,
+  undoHint,
+  onUndo,
 }) {
-  const { plan, diff, festival, optimization, seasonal } = result;
+  const { plan, diff, festival, optimization, seasonal, fetchedAt } = result;
+  const locked = plan.reduce(
+    (n, d, i) =>
+      n +
+      d.meals.filter(
+        (m) => lockKey(result.inputs?.days[i].date, m.key) in locks,
+      ).length,
+    0,
+  );
   return (
     <div className="stack">
       <section className="card stack">
@@ -169,10 +181,41 @@ export default function Meals({
         </small>
       </section>
 
+      {(notice || canUndo || undoHint) && (
+        <section className="card stack">
+          <p role="status">{notice}</p>
+          {canUndo && (
+            <button type="button" onClick={onUndo}>
+              Undo last change
+            </button>
+          )}
+          {undoHint && <small>{undoHint}</small>}
+        </section>
+      )}
+
       {diff?.changed && (
         <section className="card stack" aria-labelledby="pdiff">
           <h3 id="pdiff">What changed and why</h3>
           <p>{diff.summary}</p>
+          <small>
+            {fetchedAt
+              ? "Forecast fetched " +
+                new Date(fetchedAt).toLocaleString("en-IN", {
+                  timeZone: "Asia/Kolkata",
+                  dateStyle: "medium",
+                  timeStyle: "short",
+                }) +
+                " IST. "
+              : "Sample weather. "}
+            Checked: diet and exclusions on all 28 meals; {locked} locked meals
+            kept
+            {optimization
+              ? optimization.withinBudget
+                ? "; within budget"
+                : "; over budget"
+              : ""}
+            .
+          </small>
           <ul>
             {diff.changes.slice(0, 12).map((c, i) => (
               <li key={i}>

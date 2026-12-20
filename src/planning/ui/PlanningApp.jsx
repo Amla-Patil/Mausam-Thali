@@ -1,9 +1,11 @@
 // Standalone 3-city planner at #planner. Demo inputs: the real profile and report screens are merged later.
 import { useEffect, useRef, useState } from "react";
 import { puneClock } from "../../conditions";
+import { assess } from "../../planner.js";
 import { sample } from "../../data.js";
 import { cities } from "../cities.js";
 import { allowedFestivals } from "../festivals.js";
+import { accept, emptyHistory, undo, undoBlocker } from "../history.js";
 import { getPrices } from "../pricesAdapter.js";
 import { lockKey, lockOf } from "../replan.js";
 import { BASE, loadWeather, requestPlan } from "./api.js";
@@ -37,7 +39,8 @@ export default function PlanningApp() {
     budget: 0,
   });
   const [feed, setFeed] = useState(null);
-  const [result, setResult] = useState(null);
+  const [history, setHistory] = useState(emptyHistory);
+  const result = history.current;
   const [prices, setPrices] = useState({
     prices: {},
     priceStatus: "estimate",
@@ -78,6 +81,11 @@ export default function PlanningApp() {
   useEffect(() => {
     if (feed?.city !== city) return;
     let active = true;
+    const rules = {
+      diet,
+      exclude: excluded ? excluded.split(",") : [],
+      flagged: assess(reports[report][1]).flagged.length > 0,
+    };
     requestPlan({
       restricted,
       profile: { diet, goal, city },
@@ -90,32 +98,44 @@ export default function PlanningApp() {
       },
       previous: shown.current,
       locks,
-    }).then((next) => {
-      if (!active) return;
-      if (next.released) {
-        setReleased(next.released);
-        setLocks((old) => {
-          const kept = { ...old };
-          for (const { key } of next.released) delete kept[key];
-          return kept;
+    })
+      .then((next) => {
+        if (!active) return;
+        if (next.released) {
+          setReleased(next.released);
+          setLocks((old) => {
+            const kept = { ...old };
+            for (const { key } of next.released) delete kept[key];
+            return kept;
+          });
+        }
+        const entry = {
+          ...next,
+          city,
+          inputs: next.suppressed
+            ? null
+            : {
+                city,
+                days: feed.days,
+                festival,
+                ...(next.diff && { prices: next.diff.snapshot.prices }),
+              },
+          fetchedAt: feed.fetchedAt,
+        };
+        setHistory((old) => {
+          const state = accept(old, entry, rules);
+          // The next comparison starts from the plan actually on screen.
+          shown.current = state.current.inputs;
+          return state;
         });
-      }
-      // Pinning changes no meal, so keep the explanation already on screen.
-      setResult((old) => ({
-        ...next,
-        city,
-        ...(old?.city === city &&
-          sameMeals(old.plan, next.plan) && { diff: old.diff }),
-      }));
-      shown.current = next.suppressed
-        ? null
-        : {
-            city,
-            days: feed.days,
-            festival,
-            ...(next.diff && { prices: next.diff.snapshot.prices }),
-          };
-    });
+      })
+      .catch(() => {
+        if (active)
+          setHistory((old) => ({
+            ...old,
+            notice: "Could not re-plan, so your last plan is kept.",
+          }));
+      });
     return () => {
       active = false;
     };
@@ -151,6 +171,23 @@ export default function PlanningApp() {
   const ready = feed?.city === city && result?.city === city;
   // A health declaration hides a plan at once, without waiting for the next answer.
   const blocked = restricted || result?.suppressed;
+
+  const blocker =
+    ready &&
+    undoBlocker(
+      history,
+      {
+        diet,
+        exclude,
+        flagged: assess(reports[report][1]).flagged.length > 0,
+      },
+      locks,
+      feed.days,
+    );
+  function restore() {
+    shown.current = history.previous.inputs;
+    setHistory(undo);
+  }
 
   return (
     <main className="planner">
@@ -291,6 +328,10 @@ export default function PlanningApp() {
           locks={locks}
           toggleLock={toggleLock}
           released={released}
+          notice={history.notice}
+          canUndo={Boolean(history.previous) && !blocker}
+          undoHint={history.previous ? blocker : ""}
+          onUndo={restore}
         />
       ) : tab === "Exercise" ? (
         <Exercise today={result.plan[0]} />

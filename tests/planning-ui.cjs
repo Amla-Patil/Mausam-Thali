@@ -95,6 +95,19 @@ async function open(hash) {
     assert.equal(dish(), locked);
     console.log("PASS · A locked meal survives budget changes");
 
+    // Undo brings back exactly the plan from before the last change.
+    await click(dinner().querySelector("button"));
+    const week = () => all(".pmeal").map((m) => m.textContent);
+    await set($('input[name="budget"]'), "0");
+    const before0 = week();
+    await set($('input[name="budget"]'), "1");
+    assert.notDeepEqual(week(), before0);
+    await click(button("Undo last change"));
+    assert.deepEqual(week(), before0);
+    assert.match(text(), /Previous plan restored/);
+    console.log("PASS · Undo restores the exact previous plan");
+    await set($('input[name="budget"]'), "600");
+
     await click(button("Exercise"));
     assert.match(text(), /Why this today/);
     assert.match(text(), /Warm-up/);
