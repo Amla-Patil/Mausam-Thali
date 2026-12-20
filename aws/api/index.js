@@ -184,7 +184,7 @@ function valid({ confirmed, values, profile, days, swaps = {}, options = {} }) {
         p.rate > 0 &&
         p.rate < 10000,
     ) &&
-    assess(values, options.ranges).complete
+    assess(values, options.ranges).ready
   );
 }
 export async function route(event, store, model = converse, io = {}) {

@@ -15,6 +15,7 @@ import { useState, useEffect, useRef, useMemo } from "react";
 import { Context, Icon, Warning, Modal } from "./ui";
 import { Today, Move, Week } from "./Plans";
 import { Doctors, Profile, Report } from "./Health";
+import { reviewReady } from "./reports/markers.js";
 import { assess, buildPlan } from "./planner";
 import { sample } from "./data";
 import { fmt } from "./shopping";
@@ -245,7 +246,12 @@ function App({ fresh, onReset, account }) {
     setDay(0);
   }
   function confirm() {
-    if (!results.complete || busy) return;
+    if (
+      !results.ready ||
+      busy ||
+      !reviewReady(importer.review?.fields, numbers)
+    )
+      return;
     importer.release();
     setReport({ ...report, confirmed: true });
     setMessage("");
@@ -445,7 +451,7 @@ function App({ fresh, onReset, account }) {
                 <Warning />
                 {page === "Today" && <Studio />}
               </>
-            ) : confirmed && !busy && results.complete ? (
+            ) : confirmed && !busy && results.ready ? (
               <section className="card stack">
                 <h2>Planning paused</h2>
                 <p>

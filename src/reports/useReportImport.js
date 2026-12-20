@@ -2,7 +2,7 @@ import { useState, useRef, useEffect } from "react";
 import { sample } from "../data";
 import { cloudAvailable, cloudClient } from "./cloud";
 import { readDocument } from "./local";
-import { parseMarkers } from "./markers";
+import { parseMarkers, otherFindings } from "./markers";
 
 const blank = () => Array(6).fill(null);
 export function useReportImport(draft, setOptions, access) {
@@ -105,17 +105,23 @@ export function useReportImport(draft, setOptions, access) {
       update("Validating measurements");
       if (data.lines) await new Promise((r) => setTimeout(r, 30));
       signal.throwIfAborted();
-      setReview({ fields, source: data.source });
+      setReview({
+        fields,
+        source: data.source,
+        other: otherFindings(data.lines),
+      });
       draft(
         fields.map((f) => f.value),
         false,
         data.source === "CSV"
-          ? "Six values imported locally. Verify them below."
+          ? fields.every((f) => f.value !== null)
+            ? "Six values imported locally. Verify them below."
+            : "Partial CSV imported. Verify the available results."
           : "",
       );
       if (fields.every((f) => f.value === null))
         setIssue(
-          "No reliable results found. Try local OCR or enter the six measurements manually.",
+          "No reliable planner measurements found. Try local OCR or enter available measurements manually.",
         );
       if (fields.every((f) => f.value !== null)) {
         retryFile.current = null;

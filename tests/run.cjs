@@ -184,6 +184,25 @@ async function ui() {
     assert(btn("Sign in / Sign up").disabled);
     await click(btn("Continue as Guest"));
     assert.equal(all(".meal").length, 4);
+    await go("Report");
+    const partial = "test,value,unit\nVitamin D,23,ng/mL";
+    const upload = $("input[type=file]");
+    Object.defineProperty(upload, "files", {
+      value: [{ name: "single.csv", size: partial.length, text: async () => partial }],
+    });
+    upload.dispatchEvent(new w.Event("change", { bubbles: true }));
+    await tick();
+    check(/Partial CSV imported/);
+    assert.equal(all("tbody input").length, 1);
+    assert.equal($("tbody input").value, "23");
+    await click(btn("Add measurement"));
+    assert.equal(all("tbody input").length, 6);
+    assert.equal(all("tbody input").filter(x => x.value === "").length, 5);
+    await click(btn("Confirm values"));
+    check(/Partial report/);
+    assert.equal(all(".meal").length, 4);
+    assert.doesNotMatch($("main").textContent, /Glucose in range|Hb missing|B12 missing|Discuss your TSH/);
+    console.log("PASS · Single-result import, expansion and confirmed plan");
     await click(btn("Delete my data", "footer"));
     await click(btn("Delete my data", "dialog"));
     assert.equal($("[name=age]").value, "");

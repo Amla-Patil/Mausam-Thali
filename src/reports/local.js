@@ -110,19 +110,22 @@ export async function readDocument(file, { mode, signal, stage, cloud }) {
     return {
       fields: values.map((value, i) => ({
         value,
-        rows: [
-          {
-            raw: String(value),
-            text: text.split(/\r?\n/).find((l) =>
-              l
-                .trim()
-                .toLowerCase()
-                .startsWith(labs[i][0].toLowerCase() + ","),
-            ),
-            unit: labs[i][1],
-            source: "CSV",
-          },
-        ],
+        rows:
+          value === null
+            ? []
+            : [
+                {
+                  raw: String(value),
+                  text: text.split(/\r?\n/).find((l) =>
+                    l
+                      .trim()
+                      .toLowerCase()
+                      .startsWith(labs[i][0].toLowerCase() + ","),
+                  ),
+                  unit: labs[i][1],
+                  source: "CSV",
+                },
+              ],
       })),
       source: "CSV",
     };

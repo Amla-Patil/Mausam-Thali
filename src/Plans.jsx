@@ -343,9 +343,11 @@ function Movement({ day = 0 }) {
         <p className="small">
           {byName.Hemoglobin === "Low"
             ? "Low Hb · Keep it easy and rest if tired."
-            : "Glucose " +
-              byName["Fasting glucose"].toLowerCase() +
-              " · Regular movement supports glucose balance."}
+            : byName["Fasting glucose"] === "Missing"
+              ? "Chosen for today’s weather and your movement preferences."
+              : "Glucose " +
+                byName["Fasting glucose"].toLowerCase() +
+                " · Regular movement supports glucose balance."}
         </p>
         {page === "Today" && (
           <button className="primary" onClick={() => go("Move")}>
@@ -372,7 +374,7 @@ function Movement({ day = 0 }) {
 
 export function Today() {
   const {
-    results: { flagged, byName },
+    results: { flagged, byName, measured, complete },
     numbers,
   } = useApp();
   const tips = [
@@ -380,7 +382,7 @@ export function Today() {
       "Low vitamin D · Morning sun exposure varies. Avoid sunburn and discuss your result with a clinician.",
     byName["Fasting glucose"] === "High" &&
       "High glucose · Choose unsweetened drinks and whole fruit.",
-    byName.TSH !== "Normal" &&
+    ["High", "Low"].includes(byName.TSH) &&
       "Discuss your TSH result with an endocrinologist before changing your diet.",
   ].filter(Boolean);
   return (
@@ -405,7 +407,14 @@ export function Today() {
               <h2>Report highlights</h2>
               <Link to="Report">Edit</Link>
             </div>
-            {(flagged.length ? flagged : [0, 1, 2]).map((i) => (
+            {!complete && (
+              <p>
+                Partial report · Only{" "}
+                {measured.map((i) => labs[i][0]).join(", ")} reviewed. Other
+                results are unknown.
+              </p>
+            )}
+            {(flagged.length ? flagged : measured.slice(0, 3)).map((i) => (
               <div className="row strip" key={i}>
                 <b>{labs[i][0]}</b>
                 <div className="tools">

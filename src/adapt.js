@@ -153,6 +153,7 @@ export function adapt(
         !i &&
         j === 2 &&
         feast &&
+        report.complete &&
         !report.flagged.length &&
         !feast.items.some((x) => avoid.has(x))
       ) {

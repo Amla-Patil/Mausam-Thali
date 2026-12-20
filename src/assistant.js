@@ -189,7 +189,7 @@ export function answer(c, question, previous = {}) {
   const state =
     !confirmed ||
     busy ||
-    !report.complete ||
+    !report.ready ||
     report.serious.length ||
     safety.paused ||
     !checked(plan, safety)
@@ -226,14 +226,14 @@ export function answer(c, question, previous = {}) {
             "A confirmed report and a complete eligible week are required."
         : state === "limited"
           ? "Meals passed the ingredient checks. Movement awaits professional review."
-          : "Report and ingredient checks passed. Verify recipes and cross-contact separately.",
+          : !report.complete
+            ? "Only entered results were checked. Unreported tests are unknown."
+            : "Report and ingredient checks passed. Verify recipes and cross-contact separately.",
       "Clinical policy and ingredient checks",
     );
   if (category === "referral") {
     const flags =
-      confirmed && report.complete
-        ? [...report.serious, ...report.flagged]
-        : [];
+      confirmed && report.ready ? [...report.serious, ...report.flagged] : [];
     return done(
       "Discuss your report with " +
         ([

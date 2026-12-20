@@ -1,3 +1,4 @@
+import { reviewReady } from "./reports/markers.js";
 import { ReportInput, Evidence } from "./reports/ReportReview";
 import { Fragment } from "react";
 import { HealthPreferences } from "./HealthPreferences";
@@ -152,6 +153,15 @@ export function Report() {
     draft(numbers);
   }
   const { review } = importer;
+  const [expanded, setExpanded] = useState(null);
+  const resolved = reviewReady(review?.fields, numbers);
+  const optional = (i) =>
+    review && !review.fields[i].rows.length && numbers[i] === null;
+  const collapsed =
+    review &&
+    expanded !== review &&
+    review.fields.some((f) => f.rows.length) &&
+    labs.some((_, i) => optional(i));
   return (
     <div className="stack">
       <section className="card stack">
@@ -192,10 +202,15 @@ export function Report() {
           onSubmit={(e) => e.preventDefault()}
         >
           <h2>Review values</h2>
+          <p className="note">
+            {results.measured.length} of {labs.length} supported tests entered.
+            Leave untested fields blank. Missing results are unknown and do not
+            influence meal suggestions.
+          </p>
           {!confirmed && (
             <small role="status">
               Awaiting confirmation · Meals and movement are paused until you
-              confirm all six values.
+              confirm the results you have.
             </small>
           )}
           {review && (
@@ -204,6 +219,26 @@ export function Report() {
               ranges are for reference only. The editable ranges below start
               with planner defaults.
             </p>
+          )}
+          {review?.other?.length > 0 && (
+            <details>
+              <summary>
+                Other results for review ({review.other.length})
+              </summary>
+              <p>
+                Check these lines against the original report. Some tests may be
+                missed. These lines are excluded from planning and saved
+                history.
+              </p>
+              <ul style={{ overflowWrap: "anywhere" }}>
+                {review.other.map(({ page, text }, i) => (
+                  <li key={i}>
+                    {page ? "Page " + page + " · " : ""}
+                    {text}
+                  </li>
+                ))}
+              </ul>
+            </details>
           )}
           <p>
             Check each value and unit. Example ranges vary by lab, age, sex and
@@ -219,59 +254,70 @@ export function Report() {
               </tr>
             </thead>
             <tbody>
-              {labs.map(([name, unit, min, max], i) => (
-                <Fragment key={name}>
-                  <tr>
-                    <th scope="row">
-                      {name}
-                      <br />
-                      <small>{unit}</small>
-                    </th>
-                    <td>
-                      <input
-                        aria-label={name + " in " + unit}
-                        aria-describedby={review ? "evidence-" + i : undefined}
-                        type="number"
-                        step="any"
-                        min="0"
-                        required
-                        value={numbers[i] ?? ""}
-                        onChange={(e) =>
-                          draft(
-                            numbers.map((v, j) =>
-                              j === i
-                                ? e.target.value === ""
-                                  ? null
-                                  : e.target.valueAsNumber
-                                : v,
-                            ),
-                          )
-                        }
+              {labs.map(([name, unit, min, max], i) =>
+                collapsed && optional(i) ? null : (
+                  <Fragment key={name}>
+                    <tr>
+                      <th scope="row">
+                        {name}
+                        <br />
+                        <small>{unit}</small>
+                      </th>
+                      <td>
+                        <input
+                          aria-label={name + " in " + unit}
+                          aria-describedby={
+                            review?.fields[i].rows.length
+                              ? "evidence-" + i
+                              : undefined
+                          }
+                          type="number"
+                          step="any"
+                          min="0"
+                          required={Boolean(review?.fields[i].rows.length)}
+                          value={numbers[i] ?? ""}
+                          onChange={(e) =>
+                            draft(
+                              numbers.map((v, j) =>
+                                j === i
+                                  ? e.target.value === ""
+                                    ? null
+                                    : e.target.valueAsNumber
+                                  : v,
+                              ),
+                            )
+                          }
+                        />
+                      </td>
+                      <td>
+                        {ranges[i][0]}
+                        {["LDL", "Fasting glucose"].includes(name)
+                          ? " to <"
+                          : "–"}
+                        {ranges[i][1]}
+                      </td>
+                      <td>
+                        <Chip name={name} />
+                      </td>
+                    </tr>
+                    {Boolean(review?.fields[i].rows.length) && (
+                      <Evidence
+                        index={i}
+                        field={review.fields[i]}
+                        current={numbers[i]}
+                        unit={unit}
                       />
-                    </td>
-                    <td>
-                      {ranges[i][0]}
-                      {["LDL", "Fasting glucose"].includes(name)
-                        ? " to <"
-                        : "–"}
-                      {ranges[i][1]}
-                    </td>
-                    <td>
-                      <Chip name={name} />
-                    </td>
-                  </tr>
-                  {review && (
-                    <Evidence
-                      index={i}
-                      field={review.fields[i]}
-                      current={numbers[i]}
-                      unit={unit}
-                    />
-                  )}
-                </Fragment>
-              ))}
+                    )}
+                  </Fragment>
+                ),
+              )}
             </tbody>
           </table>
+          {collapsed && (
+            <button type="button" onClick={() => setExpanded(review)}>
+              Add measurement
+            </button>
+          )}
           <details className="ranges">
             <summary>Edit lab reference ranges</summary>
             {labs.map(([name, unit], i) => (
@@ -310,13 +356,22 @@ export function Report() {
             Use only the units shown. Prototype stop rules are fixed for
             fictional reports and independent of reference ranges.
           </small>
-          {!results.complete && (
-            <p>Fill all values and check each minimum is below its maximum.</p>
+          {!resolved ? (
+            <p role="alert">
+              Check every detected result and correct any missing values or
+              units before confirming.
+            </p>
+          ) : (
+            !results.ready && (
+              <p>
+                Enter at least one valid result and check the reference ranges.
+              </p>
+            )
           )}
           <button
             type="button"
             onClick={confirm}
-            disabled={!results.complete}
+            disabled={!results.ready || !resolved}
             className="primary"
           >
             Confirm values →

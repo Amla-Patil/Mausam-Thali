@@ -195,12 +195,14 @@ export function Studio() {
           </small>
           {festival && (
             <p className="notice">
-              {results.flagged.length
-                ? "Ask your clinician about festive sweets. Your everyday snack stays in place."
-                : festivals[festival].items.some((x) => safety.blocked.has(x))
-                  ? "Festival snack skipped because of your exclusions."
-                  : festivals[festival].name +
-                    " · Today’s snack only. Regular meals stay in place."}
+              {!results.complete
+                ? "Festival snack unavailable for partial reports. Your everyday snack stays in place."
+                : results.flagged.length
+                  ? "Ask your clinician about festive sweets. Your everyday snack stays in place."
+                  : festivals[festival].items.some((x) => safety.blocked.has(x))
+                    ? "Festival snack skipped because of your exclusions."
+                    : festivals[festival].name +
+                      " · Today’s snack only. Regular meals stay in place."}
             </p>
           )}
         </details>

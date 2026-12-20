@@ -5,10 +5,14 @@ import { kind } from "./conditions.js";
 import { labs, routines } from "./data.js";
 function assess(values, ranges) {
   const byName = {};
+  const measured = [];
+  let valid = Array.isArray(values) && values.length === labs.length;
   const flagged = [],
     serious = [];
   labs.forEach(([name, unit, min, max, stop], i) => {
-    const value = values[i];
+    const value = values?.[i];
+    // Evaluate stops even if a custom reference range fails validation.
+    if (Number.isFinite(value) && value >= 0 && stop(value)) serious.push(i);
     if (ranges?.[i]) [min, max] = ranges[i];
     const exclusive = ["LDL", "Fasting glucose"].includes(name);
     const above = exclusive ? value >= max : value > max;
@@ -26,17 +30,20 @@ function assess(values, ranges) {
             ? "High"
             : "Normal";
     byName[name] = status;
-    if (status === "Missing") return;
+    if (status === "Missing") {
+      if (value !== null) valid = false;
+      return;
+    }
+    measured.push(i);
     if (status !== "Normal") flagged.push(i);
-    if (stop(value)) serious.push(i);
   });
   return {
     byName,
     flagged,
     serious,
-    complete:
-      values.length === labs.length &&
-      !Object.values(byName).includes("Missing"),
+    measured,
+    ready: valid && measured.length > 0,
+    complete: valid && measured.length === labs.length,
   };
 }
 
@@ -67,7 +74,7 @@ function buildPlan(profile, values, weatherDays, swaps = {}, options = {}) {
   )
     return [];
   const report = assess(values, options.ranges);
-  if (!report.complete || report.serious.length) return [];
+  if (!report.ready || report.serious.length) return [];
   const safety = evaluateHealth(profile.health, profile.diet, options.exclude);
   if (safety.paused) return [];
   const rules = {

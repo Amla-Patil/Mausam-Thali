@@ -110,6 +110,15 @@ function parseRow(line) {
   if (!Number.isFinite(value)) return row;
   return { ...row, value, warning: null, converted: scale !== 1 };
 }
+// A missing test may be skipped. A detected row with an unreadable
+// result must be resolved before any part of the report is confirmed.
+export function reviewReady(fields, numbers) {
+  return (
+    !fields ||
+    fields.every((f, i) => !f.rows.length || Number.isFinite(numbers[i]))
+  );
+}
+
 export function parseMarkers(lines) {
   const groups = labs.map(() => []);
   for (const line of lines) {
@@ -175,4 +184,21 @@ export function pdfLines(items, page) {
     "PDF.js",
     page,
   );
+}
+
+// Preserve the lab's own wording for additional observations. Never feed
+// these snippets to the planner, account history or assistant.
+export function otherFindings(lines = []) {
+  const label =
+    /^(?:non[- ]?hdl|hdl|vldl|total cholesterol|cholesterol|triglycerides?|lipoprotein|apolipoprotein|ha?emoglobin a1c|hba1c|rbc|wbc|red blood cells?|white blood cells?|total leucocyte count|platelets?|ha?ematocrit|pcv|mchc?|mcv|rdw|mpv|neutrophils?|lymphocytes?|monocytes?|eosinophils?|basophils?|esr|vit(?:amin)?\.?\s*[a-k]\d*|folate|folic acid|ferritin|iron|calcium|magnesium|zinc|sodium|potassium|chloride|creatinine|urea|uric acid|egfr|albumin|bilirubin|sgot|sgpt|alt|ast|crp|(?:free |total )?t[34])\b/i;
+  return lines
+    .filter(
+      ({ text }) =>
+        typeof text === "string" &&
+        text.length <= 400 &&
+        label.test(text.trim()) &&
+        /\d/.test(text) &&
+        !patterns.some((p) => p.test(text)),
+    )
+    .map(({ text, page }) => ({ text, page }));
 }
