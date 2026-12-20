@@ -86,7 +86,7 @@ function dynamoCache(sdk = require("@aws-sdk/client-dynamodb")) {
   };
 }
 
-async function route(event, { cache, now = Date.now(), request }) {
+async function route(event, { cache, now = Date.now(), request, trace = {} }) {
   const { cities, getCity } = await catalogue();
   if (event.source === "aws.events") {
     const ids = Object.keys(cities);
@@ -96,8 +96,10 @@ async function route(event, { cache, now = Date.now(), request }) {
       ),
     );
     const failed = ids.filter((_, i) => results[i].status === "rejected");
-    if (failed.length)
+    if (failed.length) {
+      trace.errorCode = "REFRESH_FAILED";
       throw Error("Weather refresh failed: " + failed.join(", "));
+    }
     return { refreshed: ids };
   }
   const reply = (statusCode, data) => ({
@@ -109,13 +111,50 @@ async function route(event, { cache, now = Date.now(), request }) {
     body: JSON.stringify(data),
   });
   const city = event.queryStringParameters?.city ?? "pune";
-  if (!getCity(city)) return reply(400, { error: "Unknown city" });
+  if (!getCity(city)) {
+    trace.errorCode = "UNKNOWN_CITY";
+    return reply(400, { error: "Unknown city" });
+  }
   try {
-    return reply(200, await resolveWeather({ cache, now, request, city }));
+    const data = await resolveWeather({ cache, now, request, city });
+    trace.source = data.stale ? "stale-cache" : "open-meteo";
+    return reply(200, data);
   } catch (error) {
     console.error("Weather unavailable", error.name);
+    trace.errorCode = error.name;
     return reply(503, { error: "Forecast unavailable" });
   }
 }
-const handler = (event) => route(event, { cache: dynamoCache() });
-module.exports = { handler, route, forecast, resolveWeather, dynamoCache };
+// One line per request or scheduled refresh. No query text is recorded.
+async function observe(event, context, deps, log = console.log) {
+  const start = Date.now();
+  const trace = {};
+  let statusCode = 500;
+  try {
+    const response = await route(event, { ...deps, trace });
+    statusCode = response.statusCode ?? 200;
+    return response;
+  } finally {
+    log(
+      JSON.stringify({
+        requestId:
+          event.requestContext?.requestId ?? context?.awsRequestId ?? null,
+        route: event.source === "aws.events" ? "refresh" : "/weather",
+        statusCode,
+        durationMs: Date.now() - start,
+        source: trace.source ?? null,
+        errorCode: trace.errorCode ?? null,
+      }),
+    );
+  }
+}
+const handler = (event, context) =>
+  observe(event, context, { cache: dynamoCache() });
+module.exports = {
+  handler,
+  observe,
+  route,
+  forecast,
+  resolveWeather,
+  dynamoCache,
+};

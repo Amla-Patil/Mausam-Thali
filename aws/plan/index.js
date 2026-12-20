@@ -315,8 +315,15 @@ export async function route(event, deps = {}) {
   const matched =
     Object.hasOwn(routes, event.rawPath) &&
     event.requestContext?.http?.method === "POST";
-  if (!matched) return send(404, { error: "Not found" });
-  const bad = () => send(400, { error: "Invalid demo input" });
+  const { trace = {} } = deps;
+  if (!matched) {
+    trace.errorCode = "NOT_FOUND";
+    return send(404, { error: "Not found" });
+  }
+  const bad = () => {
+    trace.errorCode = "INVALID_INPUT";
+    return send(400, { error: "Invalid demo input" });
+  };
   if (event.body?.length > 64000 || event.isBase64Encoded) return bad();
   let body;
   try {
@@ -326,12 +333,38 @@ export async function route(event, deps = {}) {
   }
   try {
     const [accepts, run] = routes[event.rawPath];
-    return accepts(body) ? send(200, await run(body, deps)) : bad();
+    if (!accepts(body)) return bad();
+    const data = await run(body, deps);
+    const source =
+      data.source ?? data.festival?.source ?? data.seasonal?.source;
+    trace.source = source === "nova-2-lite" ? source : "fallback-rules";
+    return send(200, data);
   } catch (error) {
     // Never log the request: it carries report values.
     console.error("Plan failed", error.name);
+    trace.errorCode = error.name;
     return send(500, { error: "Plan unavailable" });
   }
 }
 
-export const handler = (event) => route(event);
+// One line per request. Never the body, report values, health entries or prompts.
+export async function observe(event, context, deps = {}, log = console.log) {
+  const start = Date.now();
+  const trace = {};
+  const response = await route(event, { ...deps, trace });
+  log(
+    JSON.stringify({
+      requestId:
+        event.requestContext?.requestId ?? context?.awsRequestId ?? null,
+      // An unknown path is caller-supplied text, so it is not recorded.
+      route: Object.hasOwn(routes, event.rawPath) ? event.rawPath : "unknown",
+      statusCode: response.statusCode,
+      durationMs: Date.now() - start,
+      source: trace.source ?? null,
+      errorCode: trace.errorCode ?? null,
+    }),
+  );
+  return response;
+}
+
+export const handler = (event, context) => observe(event, context);

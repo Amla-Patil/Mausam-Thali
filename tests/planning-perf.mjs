@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { performance } from "node:perf_hooks";
 import weatherLambda from "../aws/weather/index.js";
-import { route as planRoute } from "../aws/plan/index.js";
+import { observe, route as planRoute } from "../aws/plan/index.js";
 import { createCache, dynamoStore } from "../aws/plan/cache.js";
 import { getPrices } from "../src/planning/pricesAdapter.js";
 import { mockPrices } from "../src/planning/mocks.js";
@@ -662,6 +662,65 @@ async function bench(name, budget, run, times = 25) {
     "a log leaked request data",
   );
   pass("Bad input gets 400, never 500, and nothing sensitive is logged");
+}
+
+// Telemetry: one structured line per request, carrying nothing from the request
+{
+  const lines = [];
+  const log = (line) => lines.push(line);
+  const http = (rawPath, body) => ({
+    rawPath,
+    requestContext: { requestId: "r-1", http: { method: "POST" } },
+    body: JSON.stringify(body),
+  });
+  const deps = () => ({
+    now,
+    pricesUrl: "",
+    cache: createCache(),
+    bedrock: model({ inSeason }),
+  });
+  const allergy = request("Pune");
+  allergy.profile.health = { allergies: [MARK] };
+  await observe(http("/plan", request("Pune")), {}, deps(), log);
+  await observe(http("/plan", allergy), {}, deps(), log);
+  await observe(http("/plan", { note: MARK }), {}, deps(), log);
+  await observe(http("/" + MARK, {}), {}, deps(), log);
+  const weatherDeps = { cache: store(), now, request: feeds(now).request };
+  const get = (city) => ({ queryStringParameters: { city } });
+  await weatherLambda.observe(get("pune"), {}, weatherDeps, log);
+  await weatherLambda.observe(get(MARK), {}, weatherDeps, log);
+  await assert.rejects(
+    weatherLambda.observe(
+      { source: "aws.events" },
+      { awsRequestId: "r-2" },
+      { cache: store(), now, request: down },
+      log,
+    ),
+  );
+  const seen = lines.map((line) => JSON.parse(line));
+  assert(!lines.join().includes(MARK), "telemetry leaked request data");
+  for (const entry of seen)
+    assert.deepEqual(Object.keys(entry), [
+      "requestId",
+      "route",
+      "statusCode",
+      "durationMs",
+      "source",
+      "errorCode",
+    ]);
+  assert.deepEqual(
+    seen.map((e) => [e.route, e.statusCode, e.source, e.errorCode]),
+    [
+      ["/plan", 200, "nova-2-lite", null],
+      ["/plan", 200, "fallback-rules", null],
+      ["/plan", 400, null, "INVALID_INPUT"],
+      ["unknown", 404, null, "NOT_FOUND"],
+      ["/weather", 200, "open-meteo", null],
+      ["/weather", 400, null, "UNKNOWN_CITY"],
+      ["refresh", 500, null, "REFRESH_FAILED"],
+    ],
+  );
+  pass("Telemetry has the six fields and no request data");
 }
 
 console.error = realError;
