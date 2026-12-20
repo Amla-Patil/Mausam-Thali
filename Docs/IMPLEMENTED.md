@@ -2,6 +2,18 @@
 
 ## This branch
 
+### Winning roadmap on `release/winning-roadmap` (2026-12-20)
+
+Branched from `feature/ai-health-infrastructure` (`5691d58`) with `feature/dynamic-planning-cloud` merged in. `backup/acer-health-engine` was not touched.
+
+- **Integration:** plan Lambda ships the health safety files and uses `evaluateHealth`; meal swaps keep `rates`; partial reports; three-city local server and account profile.
+- **Evaluator:** `tests/adversarial-eval.mjs`, 37/37, results in `eval-results.json`, shown on the planner dashboard.
+- **Lock and undo:** `src/planning/replan.js` (locks), `src/planning/history.js` (undo, last valid plan).
+- **Telemetry:** `observe()` in both planning Lambdas.
+- **CI:** `.github/workflows/ci.yml`; `node aws/plan/sync.cjs --check`.
+- **README:** rewritten for judges.
+- **Checks:** `npm test` 16, `planning-cloud` 33, `planning-perf` 10, `planning-ui` 8, evaluator 37/37, build. All local with mocks. Nothing deployed.
+
 ### Task 10: pre-deploy hardening and deploy guide (2026-12-20)
 
 - **DynamoDB timeouts:** get and put abort after 2 s in `aws/weather/index.js` and `aws/plan/cache.js`. A hung table costs about 4 s and the request still answers (tested with a stand-in SDK).

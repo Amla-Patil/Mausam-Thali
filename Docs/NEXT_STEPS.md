@@ -14,6 +14,15 @@
 - [x] 10. Deployment readiness and merge guide ([DEPLOY_AND_MERGE.md](DEPLOY_AND_MERGE.md))
 - [ ] 11. Deploy and run the smoke checks (needs AWS CLI, SAM CLI and credentials)
 
+## Before submission
+
+- [ ] Deploy and run the smoke checks (task 11), then put the URL in `README.md`
+- [ ] Confirm one real Nova 2 Lite call (`source: nova-2-lite` in the telemetry line)
+- [ ] Set an AWS Budgets alert
+- [ ] Ask Amla whether a declared medication should pause planning
+- [ ] Add a LICENSE file (team decision)
+- [ ] Record the demo video and submit
+
 ## Merge checklist
 
 - [ ] Merge `feature/ai-health-infrastructure` into `main` first
