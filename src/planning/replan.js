@@ -4,6 +4,7 @@ import { diffPlans } from "../adapt.js";
 import { foods } from "../data.js";
 import { gramsFor } from "../mealRules.js";
 import { getCity } from "./cities.js";
+import { optimize } from "./optimizer.js";
 
 const paused = [
   "Movement paused",
@@ -27,11 +28,16 @@ export function makePlan({
   if (safety?.safetyBlocked !== false || !Array.isArray(safety.blockedFoods))
     return suppressedPlan;
   const blocked = new Set(safety.blockedFoods);
-  const plan = buildPlan(profile, values, days, swaps, {
+  const safe = {
     ...options,
     prices,
     exclude: [...(options.exclude ?? []), ...blocked],
-  });
+  };
+  // A weekly budget switches to the optimizer. Otherwise the core plan as is.
+  const { plan, optimization } =
+    safe.budget > 0
+      ? optimize({ profile, values, days, swaps, options: safe, prices })
+      : { plan: buildPlan(profile, values, days, swaps, safe) };
   if (
     !plan.length ||
     plan.some((d) => d.meals.some((m) => m.items.some((n) => blocked.has(n))))
@@ -39,7 +45,7 @@ export function makePlan({
     return suppressedPlan;
   if (safety.holdMovement !== false)
     for (const day of plan) day.routine = [...paused];
-  return { plan, suppressed: false };
+  return { plan, suppressed: false, ...(optimization && { optimization }) };
 }
 
 const rate = (prices, n) => prices[n]?.rate ?? foods[n].price;
@@ -180,7 +186,7 @@ export function replan({
     if (a.mode !== b.mode) return cause(find("weather", i));
     const item = [...a.items, ...b.items].find((n) => priced.has(n));
     if (item) return cause({ type: "price", message: priced.get(item) });
-    if (priced.size && [a, b].some((m) => m.ruleId === "budget.lower"))
+    if (priced.size && [a, b].some((m) => /^(budget|variety)\./.test(m.ruleId)))
       return cause({
         type: "price",
         message: "Swapped for your budget after price changes",

@@ -6,7 +6,7 @@
 - [x] 2. City support, 30 min refresh, stale fallback (`aws/weather/`; copy `src/planning/cities.js` in, as the Lambda packages only its own folder)
 - [x] 3. `/plan` Lambda and standalone stack (`aws/plan/`, `aws/planning-cloud.yaml`)
 - [x] 4. Re-plan on weather, AQI or price change, with "what changed"
-- [ ] 5. Cost and variety optimizer
+- [x] 5. Cost and variety optimizer
 - [ ] 6. Regional and seasonal foods, regional festivals
 - [ ] 7. Pantry substitution (Bedrock with rules fallback) and quantity management
 - [ ] 8. Exercise recommendations and animations
@@ -24,6 +24,7 @@
   - [ ] Rate limiting: the new stack has only API Gateway throttling
 - [ ] Fold `aws/planning-cloud.yaml` into `aws/template.yaml`
 - [ ] `src/services.js` does not send `?city=`, rejects any city but Pune and ignores `stale`; add city selection and show staleness
+- [ ] Point the app's budget control at the optimizer (today "Check plan with API" reports a mismatch when a budget is set)
 - [ ] `aws/local.cjs` matches `/weather` only without a query string; route it through `route()` in `aws/weather/`
 - [ ] Accept all three cities in `validProfile`, price filtering and `src/services.js`
 - [ ] Replace mocks with her `/prices`, profile, markers and `evaluateHealth()`

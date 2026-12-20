@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { replan } from "../src/planning/replan.js";
+import { optimize, varietyPenalty } from "../src/planning/optimizer.js";
 import planSync from "../aws/plan/sync.cjs";
 import { route as planRoute } from "../aws/plan/index.js";
 import weatherLambda from "../aws/weather/index.js";
@@ -701,3 +702,159 @@ const big = {
 assert(JSON.stringify(big).length < 64000, String(JSON.stringify(big).length));
 assert.equal((await post(big)).statusCode, 200);
 console.log("PASS · /plan diff is optional, validated and fits the body limit");
+
+// Budget and variety optimizer
+{
+  const meals = (plan) => plan.flatMap((d) => d.meals);
+  const cost = (plan) => meals(plan).reduce((sum, m) => sum + m.cost, 0);
+  const run = (budget, extra = {}) =>
+    optimize({
+      profile,
+      values: sample,
+      days: calm,
+      options: { budget },
+      ...extra,
+    });
+  const everySlot = (k) =>
+    Object.fromEntries(
+      Array.from({ length: 28 }, (_, n) => [
+        Math.floor(n / 4) + "-" + (n % 4),
+        k,
+      ]),
+    );
+  const options3 = [0, 1, 2].map((k) =>
+    meals(buildPlan(profile, sample, calm, everySlot(k))),
+  );
+  const cheapest = options3[0].map((_, n) =>
+    options3.map((list) => list[n]).reduce((a, b) => (b.cost < a.cost ? b : a)),
+  );
+  const floor = cheapest.reduce((sum, m) => sum + m.cost, 0);
+  const usual = cost(buildPlan(profile, sample, calm));
+  assert(floor < usual);
+
+  const tight = Math.ceil((floor + usual) / 2);
+  const fit = run(tight);
+  assert.equal(fit.optimization.withinBudget, true);
+  assert.equal(fit.optimization.beforeCost, usual);
+  assert.equal(fit.optimization.afterCost, cost(fit.plan));
+  assert(fit.optimization.afterCost <= tight);
+  assert(fit.optimization.optimized);
+  assert.equal(
+    fit.optimization.swaps.reduce((sum, s) => sum + s.saving, 0),
+    usual - fit.optimization.afterCost,
+  );
+  assert(fit.optimization.swaps.every((s) => s.reason && s.from !== undefined));
+  assert.deepEqual(run(tight), fit, "deterministic");
+  const impossible = run(1).optimization;
+  assert.equal(impossible.withinBudget, false);
+  assert.equal(impossible.afterCost, floor);
+  // Every budget the old cheapest-first logic could meet is still met.
+  for (let budget = floor; budget <= usual; budget += 5)
+    assert(run(budget).optimization.afterCost <= budget, String(budget));
+  console.log("PASS · Optimizer fits the budget and records exact savings");
+
+  const mid = run(tight);
+  assert(varietyPenalty(meals(mid.plan)) < varietyPenalty(cheapest));
+  assert.equal(
+    mid.optimization.varietyScore,
+    Math.max(0, 100 - varietyPenalty(meals(mid.plan))),
+  );
+  const repeated = Array(28).fill(options3[0][0]);
+  assert(varietyPenalty(repeated) > varietyPenalty(options3[0]));
+  const roomy = run(100000).optimization;
+  assert(
+    roomy.varietyScore >= Math.max(0, 100 - varietyPenalty(options3[0])),
+    "never less varied than the default",
+  );
+  console.log(
+    "PASS · Optimizer keeps variety instead of repeating the cheapest",
+  );
+
+  for (const diet of ["Veg", "Eggs", "Non-veg"]) {
+    const { plan } = run(1, { profile: { ...profile, diet } });
+    for (const m of meals(plan))
+      for (const item of m.items)
+        assert(["Veg", diet].includes(foods[item].diet), diet + " " + item);
+  }
+  const banned = ["Paneer", "Peanuts", "Guava", "Chana"];
+  const safe = run(1, { options: { budget: 1, exclude: banned } });
+  assert(safe.plan.length);
+  for (const m of meals(safe.plan))
+    assert(!m.items.some((n) => banned.includes(n)), m.name);
+  const locked = run(1, { swaps: { "0-0": 2, "3-1": 1 } });
+  assert.equal(locked.plan[0].meals[0].swap, 2);
+  assert.equal(locked.plan[3].meals[1].swap, 1);
+  assert(
+    !locked.optimization.swaps.some(
+      (s) =>
+        (s.day === 0 && s.slot === "Breakfast") ||
+        (s.day === 3 && s.slot === "Lunch"),
+    ),
+  );
+  const inRange = [14, 30, 650, 70, 90, 3];
+  const feast = run(1, {
+    values: inRange,
+    options: { budget: 1, festival: "lohri" },
+  });
+  assert.equal(feast.plan[0].meals[2].ruleId, "festival.lohri");
+  assert.deepEqual(run(1, { values: [7, ...sample.slice(1)] }), {
+    plan: [],
+    optimization: null,
+  });
+  console.log("PASS · Optimizer respects diet, exclusions, locks and safety");
+
+  const spike = { Guava: { rate: 900 }, Orange: { rate: 900 } };
+  const reselected = run(usual, { prices: spike });
+  const fruit = (plan) =>
+    meals(plan).filter((m) => m.items.some((n) => n in spike)).length;
+  assert(fruit(reselected.plan) < fruit(run(usual).plan));
+  const spiked = compare({ prices: spike }, {}, { options: { budget: usual } });
+  assert.equal(spiked.optimization.budgetTarget, usual);
+  const meal = spiked.diff.changes.filter((c) => c.kind === "meal");
+  assert(meal.some((c) => c.trigger === "price"));
+  for (const c of spiked.diff.changes)
+    assert.equal(
+      c.costTo,
+      spiked.plan[c.day].meals.find((m) => m.key === c.slot).cost,
+    );
+  assert.deepEqual(
+    compare({}, {}, { options: { budget: tight } }).diff.changes,
+    [],
+  );
+  const budgeted = (
+    await post({ ...request, days: calm, options: { budget: tight } })
+  ).data;
+  assert.deepEqual(Object.keys(budgeted), [
+    "plan",
+    "suppressed",
+    "optimization",
+  ]);
+  assert(budgeted.optimization.withinBudget);
+  assert(!("optimization" in (await post(request)).data));
+  const stopped = (
+    await post({
+      ...request,
+      options: { budget: tight },
+      profile: { ...profile, health: { allergies: ["peanut"] } },
+    })
+  ).data;
+  assert(stopped.suppressed && !("optimization" in stopped));
+  const excluded = (
+    await post(
+      { ...request, options: { budget: 1 } },
+      {
+        evaluate: () => ({
+          paused: false,
+          blocked: banned,
+          holdMovement: false,
+        }),
+      },
+    )
+  ).data;
+  assert.equal(excluded.suppressed, false);
+  for (const m of meals(excluded.plan))
+    assert(!m.items.some((n) => banned.includes(n)), m.name);
+  console.log(
+    "PASS · Price spikes re-select meals; /plan and diffs stay accurate",
+  );
+}

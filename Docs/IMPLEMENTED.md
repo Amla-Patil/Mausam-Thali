@@ -2,6 +2,17 @@
 
 ## This branch
 
+### Task 5: budget and variety optimizer (2026-12-20)
+
+| File | What it does |
+| --- | --- |
+| `src/planning/optimizer.js` | `optimize()` and `varietyPenalty()`; candidates come from `buildPlan` |
+| `src/planning/replan.js` | `makePlan` uses the optimizer when a budget is set; price-driven swaps are attributed to price |
+| `aws/plan/sync.cjs`, `aws/plan/core/` | Include `optimizer.js` |
+| `tests/planning-cloud.mjs` | Budget, variety, safety, price-spike and route cases |
+
+No shared files changed. `aws/plan/index.js` needed no edit.
+
 ### Task 4: re-planning and "what changed" (2026-12-20)
 
 | File | What it does |
@@ -77,7 +88,7 @@ Not wired into the app or any Lambda yet. No shared files changed.
 
 2026-12-20, Windows, Node 26.14.0 (the README and Lambda runtime use Node 24).
 
-- `node tests/planning-cloud.mjs`: **pass**, 15 PASS lines (not part of `npm test` until merge).
+- `node tests/planning-cloud.mjs`: **pass**, 19 PASS lines (not part of `npm test` until merge).
 - `aws/plan/` copied on its own outside the repo loads and answers.
 - Live Open-Meteo call for all three cities: 7 days each with the new fields.
 - `npm test`: **pass**, exit 0, 9 PASS lines.

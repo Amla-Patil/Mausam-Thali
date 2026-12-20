@@ -72,6 +72,22 @@ Response: `{ "plan": [], "suppressed": false, "review": [] }` (`review` only whe
 - Safety is computed server-side. Until merge, sending any `profile.health` restriction suppresses the plan.
 - `options.prices` is validated, then ignored. The server uses `PRICES_API_URL` or catalogue estimates, so a client holding other prices will see a different plan.
 
+#### Weekly budget
+
+`options.budget` (rupees for the week, above 0) runs the budget and variety optimizer, and the response gains `optimization`:
+
+```json
+{ "optimized": true, "budgetTarget": 767, "beforeCost": 787, "afterCost": 764,
+  "withinBudget": true, "varietyScore": 100,
+  "swaps": [ { "day": 0, "slot": "Lunch", "from": "...", "to": "...", "saving": 9,
+               "reason": "Saves ₹9 to fit your weekly budget" } ] }
+```
+
+- Sum of `saving` equals `beforeCost - afterCost`. A variety swap can have a negative saving.
+- Unreachable budget: the cheapest safe week and `withinBudget: false`.
+- Locked: client `swaps` and festival meals. Diet, exclusions and blocked foods apply to every candidate.
+- The browser still uses its own cheapest-first swaps, so with a budget the two plans can differ.
+
 #### Optional re-plan comparison
 
 Send the inputs behind the plan the user last saw:
