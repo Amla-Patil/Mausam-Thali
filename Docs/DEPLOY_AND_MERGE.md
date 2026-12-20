@@ -65,7 +65,7 @@ No SPA rewrite is needed: the app routes with `#`. If path routes are added late
 
 ## Merge runbook
 
-Do this **after** `feature/ai-health-infrastructure` is in `main`.
+**Done on 2026-12-20 on `release/winning-roadmap`** for steps 1 to 6 (branched from `feature/ai-health-infrastructure` at `5691d58`), so merge that branch into `main` instead. Step 7 is unchanged and step 8, one template, is still open. The text below records what was needed.
 
 Trial run on 2026-12-20 against `3d07adc`, on a scratch copy: git reported **no conflicts**, `npm test` and `planning-ui` passed, and the planning tests **failed** until steps 2–5 were applied. With them, all 30 passed.
 
