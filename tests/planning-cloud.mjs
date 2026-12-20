@@ -477,6 +477,19 @@ for (const body of [
 assert.equal((await planRoute({ rawPath: "/plan" })).statusCode, 404);
 console.log("PASS · /plan rejects malformed input and unknown cities");
 
+// A partial report plans from the values it has; an empty one is rejected.
+{
+  const partial = [sample[0], null, null, null, null, null];
+  const { statusCode, data } = await post({ ...request, values: partial });
+  assert.equal(statusCode, 200);
+  assert.equal(typeof data.suppressed, "boolean");
+  assert.equal(
+    (await post({ ...request, values: Array(6).fill(null) })).statusCode,
+    400,
+  );
+  console.log("PASS · /plan accepts a partial report");
+}
+
 console.error = () => {};
 const assertSuppressed = async (body, deps) => {
   const { statusCode, data } = await post(body, deps);

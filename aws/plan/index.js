@@ -96,8 +96,8 @@ function valid(body) {
         ))) &&
     Array.isArray(values) &&
     values.length === 6 &&
-    // The core compares before it type-checks, so only numbers may reach it.
-    values.every((v) => typeof v === "number") &&
+    // A missing result is null. The core compares before it type-checks.
+    values.every((v) => v === null || typeof v === "number") &&
     validDays(days) &&
     object(swaps) &&
     Object.entries(swaps).every(
@@ -121,7 +121,7 @@ function valid(body) {
     validFestival(options.festival) &&
     Number.isFinite(options.budget ?? 0) &&
     (options.prices === undefined || validPrices(options.prices)) &&
-    assess(values, options.ranges).complete
+    assess(values, options.ranges).ready
   );
 }
 
