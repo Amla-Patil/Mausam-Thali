@@ -1,4 +1,7 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import weatherLambda from "../aws/weather/index.js";
+import { forecast } from "../aws/weather/provider.mjs";
 import { foods, sample } from "../src/data.js";
 import { buildPlan } from "../src/planner.js";
 import { sampleWeather } from "../src/services.js";
@@ -6,6 +9,8 @@ import { cities, getCity } from "../src/planning/cities.js";
 import { getPrices } from "../src/planning/pricesAdapter.js";
 import { toSafety } from "../src/planning/safetyAdapter.js";
 import { mockEvaluation, mockPrices } from "../src/planning/mocks.js";
+
+const { resolveWeather, route } = weatherLambda;
 
 // Cities
 assert.deepEqual(Object.keys(cities), ["pune", "mumbai", "delhi"]);
@@ -156,3 +161,200 @@ for (const bad of [
   assert.deepEqual(result.blockedFoods, Object.keys(foods));
 }
 console.log("PASS · Safety adapter fails closed");
+
+// Weather Lambda
+const read = (file) =>
+  readFileSync(new URL("../" + file, import.meta.url), "utf8");
+for (const [copy, source] of [
+  ["aws/weather/cities.mjs", "src/planning/cities.js"],
+  ["aws/api/cities.mjs", "src/planning/cities.js"],
+  ["aws/api/provider.mjs", "aws/weather/provider.mjs"],
+])
+  assert.equal(read(copy), read(source), copy + " is stale: npm run sync");
+
+const morning = Date.parse("2026-12-20T06:00:00Z"); // 11:30 IST
+const minute = 60000;
+function feeds(at, { airDown = false, weather = {}, air = {} } = {}) {
+  const time = Array.from({ length: 8 * 24 }, (_, i) =>
+    new Date(at + 19800000 + Math.floor(i / 24) * 86400000)
+      .toISOString()
+      .slice(0, 11)
+      .concat(String(i % 24).padStart(2, "0"), ":00"),
+  );
+  const dates = time.filter((_, i) => i % 24 === 0).map((t) => t.slice(0, 10));
+  const fill = (value) => time.map(() => value);
+  const urls = [];
+  const request = async (url) => {
+    urls.push(new URL(url));
+    const isAir = url.includes("air-quality");
+    if (isAir && airDown) throw Error("air down");
+    return {
+      ok: true,
+      json: async () =>
+        isAir
+          ? {
+              hourly: {
+                time,
+                us_aqi: fill(80.2),
+                pm2_5: fill(30),
+                pm10: fill(60),
+                ...air,
+              },
+            }
+          : {
+              hourly: {
+                time,
+                temperature_2m: fill(22),
+                weather_code: fill(0),
+                relative_humidity_2m: fill(55),
+                precipitation: fill(0),
+                wind_speed_10m: fill(9),
+                ...weather,
+              },
+              daily: {
+                time: dates,
+                sunrise: dates.map((d) => d + "T07:00"),
+                sunset: dates.map((d) => d + "T18:00"),
+              },
+            },
+    };
+  };
+  return { request, urls };
+}
+const offline = async () => {
+  throw Error("offline");
+};
+const memory = () => {
+  const items = new Map();
+  return {
+    items,
+    get: (id) => items.get(id),
+    put: (item) => items.set(item.id, item),
+  };
+};
+
+for (const [id, c] of Object.entries(cities)) {
+  const { request, urls } = feeds(morning);
+  const data = await forecast(morning, request, id);
+  assert.equal(data.city, c.name);
+  assert.equal(data.days.length, 7);
+  assert.equal(data.aqiAvailable, true);
+  assert.deepEqual(data.days[0].hours[0], {
+    temp: 22,
+    code: 0,
+    aqi: 81,
+    humidity: 55,
+    rainfall: 0,
+    wind: 9,
+    pm25: 30,
+    pm10: 60,
+  });
+  for (const url of urls) {
+    assert.equal(url.searchParams.get("latitude"), String(c.lat));
+    assert.equal(url.searchParams.get("longitude"), String(c.lon));
+  }
+}
+assert.equal((await forecast(morning, feeds(morning).request)).city, "Pune");
+await assert.rejects(forecast(morning, () => assert.fail(), "Nagpur"));
+
+const noAir = await forecast(
+  morning,
+  feeds(morning, { airDown: true }).request,
+);
+assert.equal(noAir.aqiAvailable, false);
+for (const key of ["aqi", "pm25", "pm10"])
+  assert.equal(noAir.days[0].hours[0][key], null);
+const junk = await forecast(
+  morning,
+  feeds(morning, {
+    weather: { relative_humidity_2m: undefined, wind_speed_10m: [] },
+    air: { us_aqi: [], pm2_5: Array(192).fill(-1) },
+  }).request,
+);
+assert.equal(junk.aqiAvailable, false);
+for (const key of ["humidity", "wind", "aqi", "pm25"])
+  assert.equal(junk.days[0].hours[0][key], null);
+console.log("PASS · Three-city forecast, optional readings and missing AQI");
+
+const logged = console.error;
+console.error = () => {};
+const cache = memory();
+const call = (at, request, extra) =>
+  resolveWeather({ cache, now: at, request, city: "delhi", ...extra });
+const first = feeds(morning);
+assert.equal((await call(morning, first.request)).stale, false);
+assert.deepEqual([...cache.items.keys()], ["weather-v3-delhi"]);
+assert.equal(
+  cache.items.get("weather-v3-delhi").expiresAt,
+  morning / 1000 + 3 * 3600,
+);
+assert.equal((await call(morning + 29 * minute, offline)).stale, false);
+assert.equal((await call(morning + 30 * minute, offline)).stale, true);
+assert.equal((await call(morning + 179 * minute, offline)).stale, true);
+await assert.rejects(call(morning + 180 * minute, offline));
+await assert.rejects(call(morning + minute, offline, { force: true }));
+const later = feeds(morning);
+await call(morning + 30 * minute, later.request);
+assert.equal(later.urls.length, 2, "30 minutes old refetches");
+
+const night = Date.parse("2026-12-20T18:00:00Z"); // 23:30 IST
+await call(night, feeds(night).request);
+await assert.rejects(call(night + 40 * minute, offline), "yesterday's data");
+
+const broken = () => {
+  throw Error("dynamo");
+};
+const survived = await resolveWeather({
+  cache: { get: broken, put: broken },
+  now: morning,
+  request: feeds(morning).request,
+});
+assert.equal(survived.city, "Pune");
+console.log("PASS · Weather cache freshness, stale fallback and cache errors");
+
+const getRoute = (city, io) =>
+  route(
+    { queryStringParameters: city === undefined ? undefined : { city } },
+    { cache: memory(), now: morning, ...io },
+  );
+const online = { request: feeds(morning).request };
+const ok200 = await getRoute("Mumbai", online);
+assert.equal(ok200.statusCode, 200);
+assert.equal(JSON.parse(ok200.body).city, "Mumbai");
+assert.equal(ok200.headers["Cache-Control"], "no-store");
+assert.equal(JSON.parse((await getRoute(undefined, online)).body).city, "Pune");
+for (const city of ["Nagpur", "", "__proto__", "pune,delhi"])
+  assert.equal(
+    (await getRoute(city, { request: () => assert.fail() })).statusCode,
+    400,
+  );
+assert.equal((await getRoute("pune", { request: offline })).statusCode, 503);
+
+const scheduled = memory();
+const event = { source: "aws.events" };
+const run = (request) =>
+  route(event, { cache: scheduled, now: morning, request });
+assert.deepEqual(await run(feeds(morning).request), {
+  refreshed: ["pune", "mumbai", "delhi"],
+});
+assert.equal(scheduled.items.size, 3);
+scheduled.items.clear();
+const delhiDown = feeds(morning);
+await assert.rejects(
+  run((url, options) =>
+    url.includes("latitude=28.6139")
+      ? offline()
+      : delhiDown.request(url, options),
+  ),
+  /delhi/,
+);
+assert.deepEqual([...scheduled.items.keys()].sort(), [
+  "weather-v3-mumbai",
+  "weather-v3-pune",
+]);
+console.error = logged;
+console.log("PASS · Route 200/400/503 and EventBridge refresh");
+
+const template = read("aws/planning-cloud.yaml");
+for (const part of ["rate(30 minutes)", "Path: /weather", "CodeUri: weather/"])
+  assert(template.includes(part), part);

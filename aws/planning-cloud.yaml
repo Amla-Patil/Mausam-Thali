@@ -1,0 +1,56 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: Mausam Thali planning-cloud stack (standalone until merged into template.yaml)
+Parameters:
+  WebOrigin:
+    Type: String
+    Default: http://localhost:5173
+Resources:
+  Forecasts:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - {AttributeName: id, AttributeType: S}
+      KeySchema:
+        - {AttributeName: id, KeyType: HASH}
+      TimeToLiveSpecification:
+        AttributeName: expiresAt
+        Enabled: true
+  Api:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      StageName: '$default'
+      CorsConfiguration:
+        AllowOrigins: [!Ref WebOrigin]
+        AllowHeaders: [content-type]
+        AllowMethods: [GET, OPTIONS]
+      DefaultRouteSettings:
+        ThrottlingBurstLimit: 10
+        ThrottlingRateLimit: 5
+  Weather:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: weather/
+      Handler: index.handler
+      Runtime: nodejs24.x
+      Timeout: 12
+      MemorySize: 256
+      Environment:
+        Variables:
+          WEATHER_TABLE: !Ref Forecasts
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: ['dynamodb:GetItem', 'dynamodb:PutItem']
+              Resource: !GetAtt Forecasts.Arn
+      Events:
+        Get:
+          Type: HttpApi
+          Properties: {ApiId: !Ref Api, Method: GET, Path: /weather}
+        Refresh:
+          Type: Schedule
+          Properties: {Schedule: 'rate(30 minutes)', Enabled: true}
+Outputs:
+  ApiBase:
+    Value: !Sub 'https://${Api}.execute-api.${AWS::Region}.${AWS::URLSuffix}'

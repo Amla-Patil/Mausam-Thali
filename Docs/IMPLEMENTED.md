@@ -2,6 +2,21 @@
 
 ## This branch
 
+### Task 2: three-city weather (2026-12-20)
+
+| File | What it does |
+| --- | --- |
+| `aws/weather/provider.mjs` | `forecast(now, request, city = "pune")`; adds humidity, rainfall, wind, PM2.5, PM10, `aqiAvailable` |
+| `aws/weather/index.js` | 30 min fresh cache, 3 h stale fallback, `route()` with 400/503, refresh of all cities |
+| `aws/planning-cloud.yaml` | Standalone stack: table, Lambda, `GET /weather`, 30 min schedule |
+| `aws/weather/cities.mjs`, `aws/api/cities.mjs` | Generated copies of `src/planning/cities.js` |
+| `aws/api/provider.mjs` | Generated copy of the provider |
+| `scripts/sync.cjs` (shared) | Copies `cities.js` to both folders |
+| `tests/weather.cjs` (shared) | Mock now matches the longer air-quality query |
+| `tests/planning-cloud.mjs` | Forecast, cache, route and schedule cases |
+
+`aws/template.yaml` is unchanged. It packages the same `weather/` folder, so it gets this code but keeps its 3 h schedule.
+
 ### Task 1: integration adapters (2026-12-20)
 
 | File | What it does |
@@ -39,7 +54,8 @@ Not wired into the app or any Lambda yet. No shared files changed.
 
 2026-12-20, Windows, Node 26.14.0 (the README and Lambda runtime use Node 24).
 
-- `node tests/planning-cloud.mjs`: **pass**, 3 PASS lines (not part of `npm test` until merge).
+- `node tests/planning-cloud.mjs`: **pass**, 6 PASS lines (not part of `npm test` until merge).
+- Live Open-Meteo call for all three cities: 7 days each with the new fields.
 - `npm test`: **pass**, exit 0, 9 PASS lines.
 
-Not run: Python browser tests (`tests/*.py`), any AWS deployment or live API call.
+Not run: Python browser tests (`tests/*.py`), any AWS deployment, the DynamoDB adapter. `aws/planning-cloud.yaml` is not validated: `sam`, `cfn-lint` and `aws` are not installed here.

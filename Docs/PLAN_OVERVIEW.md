@@ -32,22 +32,29 @@ Branch `feature/dynamic-planning-cloud`. Teammate branch: `feature/ai-health-inf
 | `tests/planning-cloud.mjs` | Run with `node tests/planning-cloud.mjs` |
 | `Docs/` | All documentation |
 
-Built so far: `src/planning/` (adapters and mocks) and `tests/planning-cloud.mjs`. The rest does not exist yet.
+Built so far: `src/planning/`, `tests/planning-cloud.mjs`, the three-city `aws/weather/` and the weather part of `aws/planning-cloud.yaml`. `aws/plan/` does not exist yet.
 
-## API contracts (target)
+## API contracts (`/weather` is built; `/plan` routes are targets)
 
 ### `GET /weather?city=pune|mumbai|delhi`
 
 Default `pune`.
 
 ```json
-{ "city": "Pune", "scale": "US AQI", "fetchedAt": "ISO-8601", "stale": false,
+{ "city": "Pune", "scale": "US AQI", "fetchedAt": "ISO-8601", "stale": false, "aqiAvailable": true,
   "days": [ { "date": "YYYY-MM-DD", "sunrise": "HH:MM", "sunset": "HH:MM",
               "temp": 22, "code": 0, "aqi": 80,
-              "hours": [ { "temp": 22, "code": 0, "aqi": 80 } ] } ] }
+              "hours": [ { "temp": 22, "code": 0, "aqi": 80, "humidity": 55, "rainfall": 0,
+                           "wind": 9, "pm25": 30, "pm10": 60 } ] } ] }
 ```
 
-7 days, 24 hours each, `aqi` may be `null`. Fresh under 30 min. If the provider fails, serve cache up to 3 h old with `stale: true` (the client rejects anything older). Unknown city: 400. Nothing usable: 503.
+7 days, 24 hours each. Day-level `temp`, `code`, `aqi` and the other readings are the 10:00 values.
+
+- `temp` (°C) and `code` are always present. `rainfall` is mm, `wind` km/h, `pm25` and `pm10` µg/m³. Any reading except `temp` and `code` may be `null`.
+- `aqiAvailable` is `false` when the air feed fails or returns no usable US AQI. AQI is never filled in. It usually covers about 5 of the 7 days.
+- Cache under 30 min old is served as is. Older is refetched; if that fails, a same-day cache under 3 h old is served with `stale: true`.
+- Unknown or empty `city`: 400. Nothing usable: 503.
+- EventBridge refreshes all three cities every 30 min and fails the invocation if any city fails.
 
 ### `POST /plan`
 
