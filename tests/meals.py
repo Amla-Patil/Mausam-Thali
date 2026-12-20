@@ -1,6 +1,7 @@
 from playwright.sync_api import sync_playwright
 from pathlib import Path
 import os
+import tempfile
 with sync_playwright() as p:
  b=p.chromium.launch(executable_path=os.getenv('CHROMIUM_PATH') or None)
  errors=[]
@@ -28,7 +29,7 @@ with sync_playwright() as p:
   t.locator('.mealSummary').scroll_into_view_if_needed()
   t.mouse.wheel(0,260)
   t.wait_for_timeout(350)
-  t.screenshot(path='/tmp/food'+str(width)+'.png')
+  t.screenshot(path=Path(tempfile.gettempdir()) / f'food{width}.png')
   action('Week plan')
   assert dishes()[0]==name
   assert t.evaluate("document.documentElement.scrollWidth<=innerWidth")

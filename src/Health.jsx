@@ -1,4 +1,5 @@
-import { reviewReady } from "./reports/markers.js";
+import { todayIST, validDate } from "./biomarkers.js";
+import { registry } from "./biomarkers.js";
 import { ReportInput, Evidence } from "./reports/ReportReview";
 import { Fragment } from "react";
 import { HealthPreferences } from "./HealthPreferences";
@@ -137,7 +138,21 @@ export function Report() {
     importer,
     draft,
     busy,
-    numbers,
+    editNumbers: numbers,
+    visible,
+    expanded,
+    setExpanded,
+    previous,
+    reviewed,
+    setReviewed,
+    unresolved,
+    addTest,
+    testDate,
+    changeDate,
+    appendReport,
+    clearReports,
+    demo,
+    wellness,
     confirmed,
     confirm,
     message,
@@ -150,24 +165,27 @@ export function Report() {
     const next = ranges.map((r) => r.slice());
     next[i][k] = Number.isFinite(v) ? v : null;
     setOptions((o) => ({ ...o, ranges: next }));
-    draft(numbers);
+    draft(numbers, demo);
   }
   const { review } = importer;
-  const [expanded, setExpanded] = useState(null);
-  const resolved = reviewReady(review?.fields, numbers);
-  const optional = (i) =>
-    review && !review.fields[i].rows.length && numbers[i] === null;
-  const collapsed =
-    review &&
-    expanded !== review &&
-    review.fields.some((f) => f.rows.length) &&
-    labs.some((_, i) => optional(i));
+  const locked = confirmed && !demo && visible.length > 0;
+  const displayed = registry
+    .map((_, i) => i)
+    .filter((i) => visible.includes(i) || (expanded && i < labs.length));
   return (
     <div className="stack">
       <section className="card stack">
-        <ReportInput importer={importer} />
+        {previous.length > 0 && (
+          <small>
+            Clearing removes all combined documents from this session.
+          </small>
+        )}
+        <ReportInput importer={{ ...importer, locked, clear: clearReports }} />
         <div className="row">
-          <button disabled={busy} onClick={() => importer.demo()}>
+          <button
+            disabled={busy || locked || !!previous.length}
+            onClick={() => importer.demo()}
+          >
             Load sample report
           </button>
           <small>Only demo buttons insert fictional values.</small>
@@ -180,13 +198,13 @@ export function Report() {
             CSV template ↓
           </a>
           <button
-            disabled={busy}
+            disabled={busy || locked || !!previous.length}
             onClick={() => importer.demo([14, 32, 420, 88, 91, 2.2])}
           >
             In-range demo
           </button>
           <button
-            disabled={busy}
+            disabled={busy || locked || !!previous.length}
             onClick={() => importer.demo([7, 16, 380, 195, 215, 2.5])}
           >
             Safety demo
@@ -197,20 +215,170 @@ export function Report() {
       <Warning />
       {!busy && (
         <form
-          className={review ? "card stack reportReview" : "card stack"}
+          className="card stack reportReview"
           autoComplete="off"
           onSubmit={(e) => e.preventDefault()}
         >
           <h2>Review values</h2>
-          <p className="note">
-            {results.measured.length} of {labs.length} supported tests entered.
-            Leave untested fields blank. Missing results are unknown and do not
-            influence meal suggestions.
+          {demo && (
+            <strong className="notice">
+              Fictional example only. Clear the sample before entering personal
+              results.
+            </strong>
+          )}
+          {review && (
+            <section aria-label="Page coverage" className="note">
+              {review.pages.map((p) => (
+                <p key={p.page}>
+                  Page {p.page} · {p.source} ·{" "}
+                  {p.status === "extracted"
+                    ? "Extracted"
+                    : "Unresolved — retry or clear for manual entry"}
+                </p>
+              ))}
+            </section>
+          )}
+          {testDate && !validDate(testDate) && (
+            <p role="alert">Choose a valid date no later than today in Pune.</p>
+          )}
+
+          <label>
+            Test date · enter before confirmation to combine reports
+            <input
+              type="date"
+              max={todayIST()}
+              value={testDate}
+              disabled={locked}
+              onChange={(e) => changeDate(e.target.value)}
+            />
+          </label>
+          <p>
+            {review?.documentName || "Manual / demo"} · {visible.length} listed
+            · {confirmed ? visible.length : 0} confirmed in this document ·{" "}
+            {visible.filter((i) => numbers[i] == null).length +
+              (review?.unknown?.length || 0)}{" "}
+            requiring review
           </p>
+          <small>
+            Only confirmed results with existing planner rules affect meals or
+            movement. Missing values are unavailable. Other tests are
+            informational only.
+          </small>
+          {previous.map(({ record, label, unknown }, j) => (
+            <section key={j} className="note">
+              <b>
+                {record.date} · {label} · confirmed
+              </b>
+              {unknown?.map((text, i) => (
+                <blockquote key={i}>Review only · {text}</blockquote>
+              ))}
+              {Object.entries(record.measurements).map(([name, m]) => {
+                const i = registry.findIndex((r) => r.name === name),
+                  v = numbers[i];
+                return (
+                  <p key={name}>
+                    {name} {m.value} {m.unit}
+                    {v != null && testDate && record.date !== testDate
+                      ? " · Difference " +
+                        Number(Math.abs(m.value - v).toPrecision(10)) +
+                        " " +
+                        m.unit
+                      : ""}
+                  </p>
+                );
+              })}
+            </section>
+          ))}
+          {previous.length > 0 && (
+            <p>
+              Confirm to combine these documents. The latest dated value for
+              each test is used. Every document remains subject to mandatory
+              stops. Differences do not establish improvement.
+            </p>
+          )}
+          {results.conflicts.length > 0 && (
+            <p role="alert">
+              Same-date conflict · {results.conflicts.join(", ")}. Check the
+              dates and measurements with your lab.
+            </p>
+          )}
+          {!!review?.unknown?.length && (
+            <div className="notice">
+              <b>Unsupported results · review with your clinician</b>
+              {review.unknown.map((x, i) => (
+                <div key={i}>
+                  <blockquote>{x}</blockquote>
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={!!reviewed["unknown-" + i]}
+                      disabled={locked}
+                      onChange={(e) =>
+                        setReviewed({
+                          ...reviewed,
+                          ["unknown-" + i]: e.target.checked,
+                        })
+                      }
+                    />{" "}
+                    I reviewed this finding with a professional and resolved any
+                    concerns. Exclude this line from planning.
+                  </label>
+                </div>
+              ))}
+            </div>
+          )}
+          {!locked &&
+            !demo &&
+            !expanded &&
+            visible.filter((i) => i < labs.length).length < labs.length && (
+              <button type="button" onClick={() => setExpanded(true)}>
+                Add measurement
+              </button>
+            )}
+          {!locked && !demo && (
+            <label>
+              Add measurement
+              <select
+                value=""
+                onChange={(e) =>
+                  e.target.value !== "" && addTest(Number(e.target.value))
+                }
+              >
+                <option value="">Choose a test</option>
+                {registry.map(
+                  ({ name, panel }, i) =>
+                    !displayed.includes(i) && (
+                      <option key={name} value={i}>
+                        {panel} · {name}
+                      </option>
+                    ),
+                )}
+              </select>
+            </label>
+          )}
+          {locked && (
+            <button
+              type="button"
+              disabled={
+                !testDate || previous.length >= 11 || !!results.serious.length
+              }
+              onClick={appendReport}
+            >
+              Add another report
+            </button>
+          )}
+          {!visible.length &&
+            !review &&
+            !previous.length &&
+            !importer.issue && (
+              <button type="button" onClick={wellness}>
+                Continue without a report · General wellness
+              </button>
+            )}
           {!confirmed && (
             <small role="status">
               Awaiting confirmation · Meals and movement are paused until you
-              confirm the results you have.
+              confirm the listed values.
             </small>
           )}
           {review && (
@@ -219,26 +387,6 @@ export function Report() {
               ranges are for reference only. The editable ranges below start
               with planner defaults.
             </p>
-          )}
-          {review?.other?.length > 0 && (
-            <details>
-              <summary>
-                Other results for review ({review.other.length})
-              </summary>
-              <p>
-                Check these lines against the original report. Some tests may be
-                missed. These lines are excluded from planning and saved
-                history.
-              </p>
-              <ul style={{ overflowWrap: "anywhere" }}>
-                {review.other.map(({ page, text }, i) => (
-                  <li key={i}>
-                    {page ? "Page " + page + " · " : ""}
-                    {text}
-                  </li>
-                ))}
-              </ul>
-            </details>
           )}
           <p>
             Check each value and unit. Example ranges vary by lab, age, sex and
@@ -254,127 +402,179 @@ export function Report() {
               </tr>
             </thead>
             <tbody>
-              {labs.map(([name, unit, min, max], i) =>
-                collapsed && optional(i) ? null : (
-                  <Fragment key={name}>
-                    <tr>
-                      <th scope="row">
-                        {name}
-                        <br />
-                        <small>{unit}</small>
-                      </th>
-                      <td>
-                        <input
-                          aria-label={name + " in " + unit}
-                          aria-describedby={
-                            review?.fields[i].rows.length
-                              ? "evidence-" + i
-                              : undefined
-                          }
-                          type="number"
-                          step="any"
-                          min="0"
-                          required={Boolean(review?.fields[i].rows.length)}
-                          value={numbers[i] ?? ""}
-                          onChange={(e) =>
-                            draft(
-                              numbers.map((v, j) =>
-                                j === i
-                                  ? e.target.value === ""
-                                    ? null
-                                    : e.target.valueAsNumber
-                                  : v,
-                              ),
+              {registry.map(
+                ({ name, unit, interpreted }, i) =>
+                  displayed.includes(i) && (
+                    <Fragment key={name}>
+                      <tr>
+                        <th scope="row">
+                          {name}
+                          <br />
+                          <small>{unit}</small>
+                        </th>
+                        <td>
+                          <input
+                            aria-label={name + " in " + unit}
+                            disabled={locked || demo}
+                            aria-describedby={
+                              review?.fields[i]?.rows.length
+                                ? "evidence-" + i
+                                : undefined
+                            }
+                            type="number"
+                            step="any"
+                            min="0"
+                            required={!!review?.fields[i]?.rows.length}
+                            value={numbers[i] ?? ""}
+                            onChange={(e) =>
+                              draft(
+                                numbers.map((v, j) =>
+                                  j === i
+                                    ? e.target.value === ""
+                                      ? null
+                                      : e.target.valueAsNumber
+                                    : v,
+                                ),
+                                demo,
+                              )
+                            }
+                          />
+                        </td>
+                        <td>
+                          {interpreted ? (
+                            <>
+                              {ranges[i][0]}
+                              {["LDL", "Fasting glucose"].includes(name)
+                                ? " to <"
+                                : "–"}
+                              {ranges[i][1]}
+                            </>
+                          ) : (
+                            "—"
+                          )}
+                        </td>
+                        <td>
+                          {numbers[i] == null &&
+                          !review?.fields[i]?.rows.length ? (
+                            "Optional"
+                          ) : numbers[i] == null ||
+                            results.conflicts.includes(name) ? (
+                            "Review"
+                          ) : interpreted ? (
+                            numbers[i] !== results.numbers[i] ? (
+                              "Historical"
+                            ) : (
+                              <Chip name={name} />
                             )
-                          }
+                          ) : (
+                            "Info only"
+                          )}
+                        </td>
+                      </tr>
+                      {!!review?.fields[i]?.rows.length && (
+                        <Evidence
+                          index={i}
+                          field={review.fields[i]}
+                          current={numbers[i]}
+                          unit={unit}
                         />
-                      </td>
-                      <td>
-                        {ranges[i][0]}
-                        {["LDL", "Fasting glucose"].includes(name)
-                          ? " to <"
-                          : "–"}
-                        {ranges[i][1]}
-                      </td>
-                      <td>
-                        <Chip name={name} />
-                      </td>
-                    </tr>
-                    {Boolean(review?.fields[i].rows.length) && (
-                      <Evidence
-                        index={i}
-                        field={review.fields[i]}
-                        current={numbers[i]}
-                        unit={unit}
-                      />
-                    )}
-                  </Fragment>
-                ),
+                      )}
+                      {!!review?.fields[i]?.rows.length &&
+                        numbers[i] != null &&
+                        review.fields[i].value !== numbers[i] && (
+                          <tr className="reportEvidence">
+                            <td colSpan={4}>
+                              <label>
+                                <input
+                                  type="checkbox"
+                                  checked={reviewed["edit-" + i] === numbers[i]}
+                                  disabled={locked}
+                                  onChange={(e) =>
+                                    setReviewed({
+                                      ...reviewed,
+                                      ["edit-" + i]: e.target.checked
+                                        ? numbers[i]
+                                        : null,
+                                    })
+                                  }
+                                />{" "}
+                                I checked the corrected {name} value and {unit}{" "}
+                                unit against the original or with the lab.
+                              </label>
+                            </td>
+                          </tr>
+                        )}
+                    </Fragment>
+                  ),
               )}
             </tbody>
           </table>
-          {collapsed && (
-            <button type="button" onClick={() => setExpanded(review)}>
-              Add measurement
-            </button>
+          {!locked && displayed.some((i) => i < labs.length) && (
+            <details className="ranges">
+              <summary>Edit lab reference ranges</summary>
+              {labs.map(
+                ([name, unit], i) =>
+                  displayed.includes(i) && (
+                    <div key={name}>
+                      <b>
+                        {name} · {unit}
+                      </b>
+                      <div className="rangeRow">
+                        {["Min", "Max"].map((label, k) => (
+                          <label key={label}>
+                            {label}
+                            <input
+                              aria-label={name + " " + label}
+                              type="number"
+                              min="0"
+                              step="any"
+                              value={ranges[i][k] ?? ""}
+                              onChange={(e) =>
+                                edit(i, k, e.target.valueAsNumber)
+                              }
+                            />
+                          </label>
+                        ))}
+                      </div>
+                    </div>
+                  ),
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  setOptions((o) => ({ ...o, ranges: [] }));
+                  draft(numbers, demo);
+                }}
+              >
+                Reset ranges
+              </button>
+            </details>
           )}
-          <details className="ranges">
-            <summary>Edit lab reference ranges</summary>
-            {labs.map(([name, unit], i) => (
-              <div key={name}>
-                <b>
-                  {name} · {unit}
-                </b>
-                <div className="rangeRow">
-                  {["Min", "Max"].map((label, k) => (
-                    <label key={label}>
-                      {label}
-                      <input
-                        aria-label={name + " " + label}
-                        type="number"
-                        min="0"
-                        step="any"
-                        value={ranges[i][k] ?? ""}
-                        onChange={(e) => edit(i, k, e.target.valueAsNumber)}
-                      />
-                    </label>
-                  ))}
-                </div>
-              </div>
-            ))}
-            <button
-              type="button"
-              onClick={() => {
-                setOptions((o) => ({ ...o, ranges: [] }));
-                draft(numbers);
-              }}
-            >
-              Reset ranges
-            </button>
-          </details>
           <small>
             Use only the units shown. Prototype stop rules are fixed for
             fictional reports and independent of reference ranges.
           </small>
-          {!resolved ? (
+          {unresolved && (
             <p role="alert">
-              Check every detected result and correct any missing values or
-              units before confirming.
+              Resolve every page, missing measurement, unit and correction
+              before confirming.
             </p>
-          ) : (
-            !results.ready && (
-              <p>
-                Enter at least one valid result and check the reference ranges.
-              </p>
-            )
+          )}
+          {!results.ready && (
+            <p>
+              Check detected tests, dates, units and ranges. Resolve uncertain
+              findings with a clinician.
+            </p>
           )}
           <button
             type="button"
             onClick={confirm}
-            disabled={!results.ready || !resolved}
+            disabled={!results.ready || unresolved || results.wellness}
             className="primary"
           >
-            Confirm values →
+            {previous.length
+              ? "Confirm and combine reports →"
+              : "Confirm values →"}
           </button>
         </form>
       )}
@@ -425,7 +625,7 @@ export function Doctors() {
               </div>
             ))}
           </section>
-          {confirmed ? (
+          {confirmed && !results.wellness ? (
             <button className="primary" onClick={share}>
               Share report with doctor
             </button>

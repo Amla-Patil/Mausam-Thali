@@ -1,17 +1,22 @@
+import { uploadCleanup } from "../cleanup.js";
 import { useState, useRef, useEffect } from "react";
 import { sample } from "../data";
 import { cloudAvailable, cloudClient } from "./cloud";
 import { readDocument } from "./local";
-import { parseMarkers, otherFindings } from "./markers";
-
-const blank = () => Array(6).fill(null);
+import { pageReview, coverageReady } from "./document.js";
+import { blank } from "../biomarkers.js";
 export function useReportImport(draft, setOptions, access) {
   const active = useRef(null),
     retryFile = useRef(null);
   const [stage, setStage] = useState("");
   const [review, setReview] = useState(null);
   const [issue, setIssue] = useState("");
-  const [ticket, setTicket] = useState(null);
+  const [ticket, showTicket] = useState(null);
+  const upload = useRef({ id: null, running: null });
+  function setTicket(id) {
+    upload.current.id = id;
+    showTicket(id);
+  }
   const [retryable, setRetryable] = useState(false);
   const client = cloudClient(undefined, access?.reportToken);
   useEffect(
@@ -61,7 +66,7 @@ export function useReportImport(draft, setOptions, access) {
   async function load(file, mode = "text", consent = false) {
     if (active.current || !file) return;
     reset();
-    draft(blank());
+    draft(blank(), false, "import");
     const controller = new AbortController();
     active.current = controller;
     const { signal } = controller;
@@ -81,15 +86,25 @@ export function useReportImport(draft, setOptions, access) {
     }, 240000);
     signal.addEventListener("abort", () => clearTimeout(timer), { once: true });
     try {
-      const cloud = (file, kind) => {
+      const cloud = (file, kind, pageCount) => {
         if (!cloudAvailable(access) || ticket || consent !== true)
           throw Error();
-        return client.run(file, kind, {
+        const run = client.run(file, kind, {
           signal,
           stage: update,
           consent,
+          pageCount,
           onTicket: setTicket,
         });
+        upload.current.running = run
+          .then(
+            () => {},
+            () => {},
+          )
+          .finally(() => {
+            upload.current.running = null;
+          });
+        return run;
       };
       const data = await readDocument(file, {
         mode,
@@ -101,29 +116,40 @@ export function useReportImport(draft, setOptions, access) {
       update("Identifying biomarkers");
       if (data.lines) await new Promise((r) => setTimeout(r, 30));
       signal.throwIfAborted();
-      const fields = data.fields ?? parseMarkers(data.lines);
+      const { fields, unknown, pages } = pageReview(data);
       update("Validating measurements");
       if (data.lines) await new Promise((r) => setTimeout(r, 30));
       signal.throwIfAborted();
       setReview({
         fields,
+        unknown,
+        pages,
+        documentName: file.name,
         source: data.source,
-        other: otherFindings(data.lines),
       });
       draft(
-        fields.map((f) => f.value),
+        blank().map((_, i) => fields[i]?.value ?? null),
         false,
         data.source === "CSV"
-          ? fields.every((f) => f.value !== null)
+          ? fields.filter((f) => f.value != null).length === 6
             ? "Six values imported locally. Verify them below."
-            : "Partial CSV imported. Verify the available results."
+            : "Partial CSV imported locally. Verify each result."
           : "",
       );
-      if (fields.every((f) => f.value === null))
+      if (!coverageReady(pages))
         setIssue(
-          "No reliable planner measurements found. Try local OCR or enter available measurements manually.",
+          "Unresolved page. Retry local OCR, replace the file, or clear it for manual entry.",
         );
-      if (fields.every((f) => f.value !== null)) {
+      else if (fields.every((f) => f.value === null))
+        setIssue(
+          "No reliable results found. Try local OCR or enter measurements manually.",
+        );
+      if (
+        coverageReady(pages) &&
+        !unknown.length &&
+        fields.some((f) => f.value != null) &&
+        fields.every((f) => !f.rows.length || f.value != null)
+      ) {
         retryFile.current = null;
         setRetryable(false);
       }
@@ -145,12 +171,18 @@ export function useReportImport(draft, setOptions, access) {
     }
   }
   return {
+    guestJob: () => {
+      stop();
+      retryFile.current = null;
+      return uploadCleanup(upload.current, client.remove);
+    },
     cloudEnabled: cloudAvailable(access),
     load,
     stage,
     review,
     issue,
     clear,
+    reset,
     demo,
     cancel,
     ticket,

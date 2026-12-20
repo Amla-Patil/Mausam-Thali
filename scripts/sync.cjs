@@ -3,6 +3,7 @@ const fs = require("node:fs");
 fs.mkdirSync("aws/api/core", { recursive: true });
 for (const file of [
   "planner.js",
+  "biomarkers.js",
   "healthSafety.js",
   "clinical-policy.json",
   "mealRules.js",

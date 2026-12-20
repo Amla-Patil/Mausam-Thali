@@ -76,10 +76,12 @@ function parseReportCSV(text) {
   const rows = text.trim().split(/\r?\n/);
   if (
     rows.shift().trim().toLowerCase() !== "test,value,unit" ||
-    rows.length < 1 ||
+    !rows.length ||
     rows.length > labs.length
   ) {
-    throw Error("Use the CSV template with one header and one to six results.");
+    throw Error(
+      "Use the CSV template with one header and at least one result.",
+    );
   }
   const results = new Array(labs.length).fill(null);
   rows.forEach((row, index) => {

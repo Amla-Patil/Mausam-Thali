@@ -273,5 +273,29 @@ export function chooseMeal(
     (sum, x) => sum + Math.ceil((foods[x].price * gramsFor(x)) / 1000),
     0,
   );
-  return { key, hour, label, name, why, items, cost, swap, ...forecast };
+  const influences = {
+    Breakfast: [ldl && "LDL", glucose && "Fasting glucose"],
+    Lunch: [hb && "Hemoglobin"],
+    Snack: [
+      hb && "Hemoglobin",
+      glucose && "Fasting glucose",
+      b12 && "Vitamin B12",
+    ],
+    Dinner: [
+      vitD && "Vitamin D",
+      vitD && diet === "Veg" && b12 && "Vitamin B12",
+    ],
+  }[key].filter(Boolean);
+  return {
+    key,
+    hour,
+    label,
+    name,
+    why,
+    items,
+    cost,
+    swap,
+    influences,
+    ...forecast,
+  };
 }

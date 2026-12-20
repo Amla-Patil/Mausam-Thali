@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import {
   configuration,
   createLogin,
@@ -26,7 +26,11 @@ export function useAccount() {
       navigator.onLine !== false && location.protocol !== "file:",
     ),
     [loading, setLoading] = useState(Boolean(callback));
+  const generation = useRef(0);
+  const [deleting, setDeleting] = useState("");
   function clear(message = "") {
+    generation.current++;
+    setDeleting("");
     setUser(null);
     reset((n) => n + 1);
     setNotice(message);
@@ -105,17 +109,28 @@ export function useAccount() {
     setUser((old) => (old ? { ...old, consent } : null));
   }
   async function erase() {
-    await user.api("/account/data", "DELETE");
-    updateConsent({ ...defaults });
-    setNotice(
-      "Application data deletion confirmed. Your sign-in remains active.",
-    );
+    if (!user || deleting === "pending") return;
+    const epoch = generation.current;
+    setDeleting("pending");
     reset((n) => n + 1);
+    try {
+      const result = await user.api("/account/data", "DELETE");
+      if (result?.deleted !== true) throw Error();
+      if (epoch !== generation.current) return;
+      updateConsent({ ...defaults });
+      setNotice(
+        "Application data deletion confirmed. Your sign-in remains active.",
+      );
+      setDeleting("");
+    } catch {
+      if (epoch === generation.current) setDeleting("failed");
+    }
   }
   return {
     user,
     loading,
     revision,
+    deleting,
     configured: !!config,
     connected,
     notice,

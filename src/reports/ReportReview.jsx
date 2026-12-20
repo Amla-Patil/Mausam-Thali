@@ -18,7 +18,8 @@ export function ReportInput({ importer }) {
     remove,
   } = importer;
   const cloud = mode === "cloud";
-  const disabled = Boolean(stage) || (cloud && (!consent || !!ticket));
+  const disabled =
+    importer.locked || Boolean(stage) || (cloud && (!consent || !!ticket));
   function start(file) {
     if (disabled) return;
     if (file) load(file, mode, consent);
@@ -38,7 +39,7 @@ export function ReportInput({ importer }) {
             setConsent(false);
           }}
         >
-          <option value="text">Local · digital PDF or CSV</option>
+          <option value="text">Local · PDF with OCR fallback or CSV</option>
           <option value="ocr">Local OCR · scans and photos</option>
           <option value="cloud" disabled={!importer.cloudEnabled}>
             AWS Textract ·{" "}
@@ -63,8 +64,8 @@ export function ReportInput({ importer }) {
         </label>
       ) : (
         <small>
-          Processed on this device. Choose local OCR for scanned PDFs or photos.
-          OCR reads English text and may misread digits.
+          Processed on this device. PDF image pages use local OCR. Select OCR
+          for photos. OCR reads English text and may misread digits.
         </small>
       )}
       <label

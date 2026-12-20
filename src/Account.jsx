@@ -1,6 +1,7 @@
+import { todayIST } from "./biomarkers.js";
 import { useEffect, useState } from "react";
 import { useApp } from "./ui";
-import { labs } from "./data.js";
+import { historyLabs as labs } from "./biomarkers.js";
 import { selectedProfile, series, snapshot } from "./history.js";
 import { isConsent } from "./accountAuth.js";
 import "./account.css";
@@ -256,7 +257,7 @@ function Trend({ rows, lab }) {
   const points = series(rows, lab);
   const values = points.filter((p) => p.value !== null);
   const max = Math.max(1, ...values.map((p) => p.value));
-  const latest = points.at(-1);
+  const latest = values.at(-1);
   const display = (n) => (n === null ? "—" : n + " " + unit);
   return (
     <section className="card stack trend">
@@ -265,8 +266,9 @@ function Trend({ rows, lab }) {
       </h2>
       {latest && (
         <div>
-          Previous {display(latest.previous)} · Latest {display(latest.value)} ·
-          Absolute difference {display(latest.difference)}
+          Previous {latest.previousDate} {display(latest.previous)} · Latest{" "}
+          {latest.date} {display(latest.value)} · Absolute difference{" "}
+          {display(latest.difference)}
         </div>
       )}
       {values.length > 0 ? (
@@ -325,7 +327,7 @@ export function History() {
     { user, connected } = c.account;
   const [rows, setRows] = useState([]),
     [cursor, setCursor] = useState(null),
-    [date, setDate] = useState(""),
+    [date, setDate] = useState(c.testDate || ""),
     [status, setStatus] = useState(""),
     [busy, setBusy] = useState(false);
   const current = snapshot(c, date);
@@ -375,20 +377,27 @@ export function History() {
               Measurement date
               <input
                 type="date"
+                max={todayIST()}
                 value={date}
                 onChange={(e) => setDate(e.target.value)}
               />
             </label>
-            {!c.confirmed || c.demo ? (
+            {!c.confirmed || c.demo || c.results?.wellness ? (
               <p>Review and confirm a non-demo report before saving.</p>
             ) : (
               <p>
                 {current?.source ?? "Confirmed report"} ·{" "}
                 {labs
-                  .map(
-                    ([name, unit], i) =>
-                      name + " " + (c.numbers[i] ?? "—") + " " + unit,
+                  .map(([name, unit], i) =>
+                    (c.editNumbers ?? c.numbers)[i] != null
+                      ? name +
+                        " " +
+                        (c.editNumbers ?? c.numbers)[i] +
+                        " " +
+                        unit
+                      : null,
                   )
+                  .filter(Boolean)
                   .join(" · ")}
               </p>
             )}
@@ -449,9 +458,11 @@ export function History() {
       </section>
       {allowed && rows.length > 0 && (
         <div className="trendGrid">
-          {labs.map((lab) => (
-            <Trend key={lab[0]} lab={lab} rows={rows} />
-          ))}
+          {labs
+            .filter(([name]) => rows.some((x) => x.measurements?.[name]))
+            .map((lab) => (
+              <Trend key={lab[0]} lab={lab} rows={rows} />
+            ))}
         </div>
       )}
     </div>

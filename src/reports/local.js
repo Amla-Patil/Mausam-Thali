@@ -5,8 +5,7 @@ import {
   pageLimit,
 } from "../../aws/reports/limits.js";
 import { pdfLines, visualLines } from "./markers.js";
-import { parseReportCSV } from "../services.js";
-import { labs } from "../data.js";
+import { csvPanel } from "./panel.js";
 
 // The portable build embeds these public runtimes as inert base64. Decode only on demand.
 const urls = new Map();
@@ -106,34 +105,15 @@ export async function readDocument(file, { mode, signal, stage, cloud }) {
     if (file.size > 16384) throw Error();
     const text = await file.text();
     signal.throwIfAborted();
-    const values = parseReportCSV(text);
-    return {
-      fields: values.map((value, i) => ({
-        value,
-        rows:
-          value === null
-            ? []
-            : [
-                {
-                  raw: String(value),
-                  text: text.split(/\r?\n/).find((l) =>
-                    l
-                      .trim()
-                      .toLowerCase()
-                      .startsWith(labs[i][0].toLowerCase() + ","),
-                  ),
-                  unit: labs[i][1],
-                  source: "CSV",
-                },
-              ],
-      })),
-      source: "CSV",
-    };
+    const panel = csvPanel(text);
+    if (!panel.fields.slice(6).some((f) => f.rows.length))
+      panel.fields = panel.fields.slice(0, 6);
+    return { ...panel, source: "CSV", pages: [{ page: 1, source: "CSV" }] };
   }
   const bytes = new Uint8Array(await file.arrayBuffer());
   signal.throwIfAborted();
   identify(bytes, kind);
-  let job, ocr, port;
+  let job, ocr, port, imageOps;
   const cleanup = () => {
     ocr?.terminate();
     if (job) {
@@ -152,6 +132,12 @@ export async function readDocument(file, { mode, signal, stage, cloud }) {
     if (kind === "pdf") {
       const lib = await import(/* @vite-ignore */ asset("pdf.mjs"));
       signal.throwIfAborted();
+      imageOps = new Set([
+        lib.OPS.paintImageXObject,
+        lib.OPS.paintInlineImageXObject,
+        lib.OPS.paintImageXObjectRepeat,
+        lib.OPS.paintImageMaskXObject,
+      ]);
       const path = asset("pdf.worker.mjs");
       lib.GlobalWorkerOptions.workerSrc = path;
       port = new Worker(path, {
@@ -178,60 +164,86 @@ export async function readDocument(file, { mode, signal, stage, cloud }) {
       pageLimit(pdf.numPages);
     }
     signal.throwIfAborted();
-    if (mode === "cloud") return await cloud(file, kind);
+    if (mode === "cloud") return await cloud(file, kind, pdf?.numPages ?? 1);
     if (kind !== "pdf" && mode !== "ocr") throw Error();
-    const lines = [];
+    const lines = [],
+      pages = [];
     const count = pdf?.numPages ?? 1;
     for (let n = 1; n <= count; n++) {
       signal.throwIfAborted();
       stage("Extracting text · page " + n + " of " + count);
-      const page = await pdf?.getPage(n);
-      const items =
-        page && mode !== "ocr" ? (await page.getTextContent()).items : [];
-      if (items.length > 20000) throw Error();
-      const digital = pdfLines(items, n);
-      if (mode !== "ocr" && digital.some((l) => l.text.trim())) {
+      const state = { page: n, source: "PDF.js", failed: true };
+      pages.push(state);
+      let page;
+      try {
+        page = await pdf?.getPage(n);
+        const items = page ? (await page.getTextContent()).items : [];
+        if (items.length > 20000) throw Error();
+        const digital = pdfLines(items, n);
         lines.push(...digital);
-        continue;
-      }
-      if (mode !== "ocr") continue;
-      const progress = (p) =>
-        stage(
-          "Extracting text · local OCR · page " +
-            n +
-            " of " +
-            count +
-            " · " +
-            p +
-            "%",
+        if (
+          page &&
+          mode !== "ocr" &&
+          digital.length &&
+          !(await page.getOperatorList()).fnArray.some((op) => imageOps.has(op))
+        ) {
+          state.failed = false;
+          continue;
+        }
+        state.source = digital.length ? "PDF.js + local OCR" : "Tesseract.js";
+        const progress = (p) =>
+          stage(
+            "Extracting text · local OCR · page " +
+              n +
+              " of " +
+              count +
+              " · " +
+              p +
+              "%",
+          );
+        progress(0);
+        ocr ??= await tesseract(signal, progress);
+        signal.throwIfAborted();
+        let image = file;
+        if (page) {
+          const size = page.getViewport({ scale: 1 });
+          const scale = Math.min(
+            2.5,
+            Math.sqrt(5000000 / (size.width * size.height)),
+            4096 / Math.max(size.width, size.height),
+          );
+          const viewport = page.getViewport({ scale });
+          image = document.createElement("canvas");
+          image.width = Math.ceil(viewport.width);
+          image.height = Math.ceil(viewport.height);
+          await page.render({ canvas: image, viewport }).promise;
+        }
+        signal.throwIfAborted();
+        const result = await ocr.recognize(
+          image,
+          {},
+          { blocks: true, text: true },
         );
-      progress(0);
-      ocr ??= await tesseract(signal, progress);
-      signal.throwIfAborted();
-      let image = file;
-      if (page) {
-        const size = page.getViewport({ scale: 1 });
-        const scale = Math.min(
-          2.5,
-          Math.sqrt(5000000 / (size.width * size.height)),
-          4096 / Math.max(size.width, size.height),
+        const scan = ocrLines(result.data, n).filter((line) =>
+          line.text.trim(),
         );
-        const viewport = page.getViewport({ scale });
-        image = document.createElement("canvas");
-        image.width = Math.ceil(viewport.width);
-        image.height = Math.ceil(viewport.height);
-        await page.render({ canvas: image, viewport }).promise;
+        const known = new Set(digital.map((line) => line.text.trim()));
+        lines.push(...scan.filter((line) => !known.has(line.text.trim())));
+        state.failed = !scan.length;
+      } catch {
+        signal.throwIfAborted();
+        ocr?.terminate();
+        ocr = null;
+      } finally {
+        page?.cleanup();
       }
-      signal.throwIfAborted();
-      const result = await ocr.recognize(
-        image,
-        {},
-        { blocks: true, text: true },
-      );
-      lines.push(...ocrLines(result.data, n));
-      page?.cleanup();
     }
-    return { lines, source: mode === "ocr" ? "Tesseract.js" : "PDF.js" };
+    const source = pages.every((p) => p.source === "Tesseract.js")
+      ? "Tesseract.js"
+      : pages.every((p) => p.source === "PDF.js")
+        ? "PDF.js"
+        : "Hybrid";
+    return { lines, source, pages };
   } finally {
     signal.removeEventListener("abort", cleanup);
     if (!signal.aborted) cleanup();

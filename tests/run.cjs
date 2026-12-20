@@ -149,8 +149,13 @@ async function ui() {
     assert.notEqual($(".budget").textContent, before);
     await go("Profile");
     check(/BMI 22.0/);
+    assert.equal(all("tbody input").length, 0);
     await click(btn("Save profile"));
+    assert.equal(all("tbody input").length, 0);
+    assert(!$(".meal"));
+    await click(btn("Add measurement"));
     assert.equal(all("tbody input").length, 6);
+    assert(all("tbody input").every((x) => x.value === ""));
     await click(btn("Safety demo"));
     check(/Please see a doctor soon/);
     await click(btn("Confirm values"));
@@ -185,10 +190,13 @@ async function ui() {
     await click(btn("Continue as Guest"));
     assert.equal(all(".meal").length, 4);
     await go("Report");
+    await click(btn("Clear report & enter manually"));
     const partial = "test,value,unit\nVitamin D,23,ng/mL";
     const upload = $("input[type=file]");
     Object.defineProperty(upload, "files", {
-      value: [{ name: "single.csv", size: partial.length, text: async () => partial }],
+      value: [
+        { name: "single.csv", size: partial.length, text: async () => partial },
+      ],
     });
     upload.dispatchEvent(new w.Event("change", { bubbles: true }));
     await tick();
@@ -197,11 +205,14 @@ async function ui() {
     assert.equal($("tbody input").value, "23");
     await click(btn("Add measurement"));
     assert.equal(all("tbody input").length, 6);
-    assert.equal(all("tbody input").filter(x => x.value === "").length, 5);
+    assert.equal(all("tbody input").filter((x) => x.value === "").length, 5);
     await click(btn("Confirm values"));
     check(/Partial report/);
     assert.equal(all(".meal").length, 4);
-    assert.doesNotMatch($("main").textContent, /Glucose in range|Hb missing|B12 missing|Discuss your TSH/);
+    assert.doesNotMatch(
+      $("main").textContent,
+      /Glucose in range|Hb missing|B12 missing|Discuss your TSH/,
+    );
     console.log("PASS · Single-result import, expansion and confirmed plan");
     await click(btn("Delete my data", "footer"));
     await click(btn("Delete my data", "dialog"));

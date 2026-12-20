@@ -1,18 +1,19 @@
+import { normalize } from "./biomarkers.js";
 import { evaluateHealth, eligible } from "./healthSafety.js";
 import { adapt } from "./adapt.js";
 import { chooseMeal, slots } from "./mealRules.js";
 import { kind } from "./conditions.js";
 import { labs, routines } from "./data.js";
 function assess(values, ranges) {
+  const normalized = normalize(values);
+  const { numbers, conflicts, wellness } = normalized;
+  let valid = normalized.valid;
   const byName = {};
-  const measured = [];
-  let valid = Array.isArray(values) && values.length === labs.length;
-  const flagged = [],
-    serious = [];
-  labs.forEach(([name, unit, min, max, stop], i) => {
-    const value = values?.[i];
-    // Evaluate stops even if a custom reference range fails validation.
-    if (Number.isFinite(value) && value >= 0 && stop(value)) serious.push(i);
+  const measured = [],
+    flagged = [],
+    serious = [...normalized.serious.keys()];
+  labs.forEach(([name, unit, min, max], i) => {
+    const value = numbers[i];
     if (ranges?.[i]) [min, max] = ranges[i];
     const exclusive = ["LDL", "Fasting glucose"].includes(name);
     const above = exclusive ? value >= max : value > max;
@@ -41,8 +42,12 @@ function assess(values, ranges) {
     byName,
     flagged,
     serious,
+    numbers,
+    conflicts: [...conflicts],
+    wellness,
+    stopValues: Object.fromEntries(normalized.serious),
     measured,
-    ready: valid && measured.length > 0,
+    ready: valid,
     complete: valid && measured.length === labs.length,
   };
 }
@@ -66,12 +71,7 @@ function classifyWeather(day) {
 // AWS API Gateway + Lambda can call this synchronous, deterministic core.
 // Confirmation is enforced separately at the UI or API boundary.
 function buildPlan(profile, values, weatherDays, swaps = {}, options = {}) {
-  if (
-    !profile ||
-    !Array.isArray(values) ||
-    !Array.isArray(weatherDays) ||
-    weatherDays.length !== 7
-  )
+  if (!profile || !Array.isArray(weatherDays) || weatherDays.length !== 7)
     return [];
   const report = assess(values, options.ranges);
   if (!report.ready || report.serious.length) return [];
