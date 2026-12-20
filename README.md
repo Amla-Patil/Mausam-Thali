@@ -2,7 +2,7 @@
 
 Weather-aware Indian meal planning that explains its changes and fails closed on health information.
 
-**Live demo:** `LIVE_APP_URL` (to be filled in once Amplify Hosting is up)
+**Live demo:** https://mausam-thali.amplify.app/
 
 **Live planning API:** `https://9u1ao8c42c.execute-api.ap-south-1.amazonaws.com` (try [`/weather?city=pune`](https://9u1ao8c42c.execute-api.ap-south-1.amazonaws.com/weather?city=pune))
 
@@ -15,7 +15,7 @@ A household's food plan has to cope with the day's weather and air, what is in s
 ## Solution
 
 - A seven-day plan built by **deterministic rules** for Pune, Mumbai and Delhi, with portions, a shopping list, budget fitting and weather-aware movement.
-- **Amazon Bedrock (Nova 2 Lite) only proposes** seasonal produce, a festival dish or a substitute. Every answer is checked against the food catalogue, diet and exclusions; anything else is discarded and the rules answer instead. No health value is sent to the model.
+- **Amazon Bedrock (Nova Lite) only proposes** seasonal produce, a festival dish or a substitute. Every answer is checked against the food catalogue, diet and exclusions; anything else is discarded and the rules answer instead. No health value is sent to the model.
 - A re-plan shows **what changed and why**. Meals can be **locked**, and the last change can be **undone**.
 - Allergies, exclusions and safety pauses outrank preferences, budgets, festivals and locks.
 
@@ -36,7 +36,7 @@ flowchart LR
     E[EventBridge: every 30 min] --> W
     W --> D[(DynamoDB: forecasts and model cache)]
     P --> D
-    P -- checked proposals only --> B[Amazon Bedrock Nova 2 Lite]
+    P -- checked proposals only --> B[Amazon Bedrock Nova Lite, us-east-1]
   end
   subgraph main[Stack: aws/template.yaml]
     M[HTTP API] --> F[Planner Lambda: plan, assistant, prices, recipes, nutrition]
@@ -93,7 +93,7 @@ The model did not supply that answer, so the deterministic rules did. The log li
 
 ## Deploy and tear down
 
-Needs AWS CLI, SAM CLI, credentials and Nova 2 Lite access in ap-south-1. **The planning API has no login and `/plan` can call a paid model: set an AWS Budgets alert first.**
+Needs AWS CLI, SAM CLI, credentials and Amazon Nova Lite access in us-east-1. **The planning API has no login and `/plan` can call a paid model: set an AWS Budgets alert first.**
 
 ```bash
 # Planning stack. WebOrigin is the site's exact address, no trailing slash.
@@ -116,8 +116,8 @@ Set `VITE_PLAN_API_BASE` to the planning stack's `ApiBase` before building the s
 
 ## Honest limitations
 
-- **No real Nova 2 Lite answer has been confirmed**; the live log above shows the fallback. The main app stack (accounts, assistant, report processing) is not deployed. When the model is not enabled, throttled, slow or wrong, the deterministic rules answer and the response says `fallback-rules` or `rules`.
-- Nova 2 Lite uses a global inference profile, so requests may be processed outside India.
+- **No real Nova Lite answer has been confirmed**; the live log above shows the fallback. The main app stack (accounts, assistant, report processing) is not deployed. When the model is not enabled, throttled, slow or wrong, the deterministic rules answer and the response says `fallback-rules` or `rules`.
+- Nova Lite runs in us-east-1, so model requests are processed outside India. Responses still label its answers `nova-2-lite`.
 - The planner views use demo inputs and one "health restriction" checkbox, not the main app's report and health screens. The checkbox pauses the plan.
 - Undo goes back one step within a city. Locks and undo are not saved across a reload.
 - `POST /plan` exists in both stacks. Only the main stack's version uses USDA evidence for swaps.

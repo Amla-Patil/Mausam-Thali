@@ -6,7 +6,10 @@ async function runtimeSend(payload, options) {
   // AWS SDK v3 comes with the Lambda runtime.
   const { BedrockRuntimeClient, ConverseCommand } =
     await import("@aws-sdk/client-bedrock-runtime");
-  client ??= new BedrockRuntimeClient({ maxAttempts: 1 });
+  client ??= new BedrockRuntimeClient({
+    region: process.env.BEDROCK_REGION || undefined,
+    maxAttempts: 1,
+  });
   return client.send(new ConverseCommand(payload), options);
 }
 

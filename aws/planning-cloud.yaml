@@ -12,10 +12,13 @@ Parameters:
     Description: Base URL serving GET /prices. Empty means catalogue estimates.
   BedrockModelId:
     Type: String
-    Default: global.amazon.nova-2-lite-v1:0
-    # One allowed value, so the IAM statements below always match the model.
-    AllowedValues: [global.amazon.nova-2-lite-v1:0]
-    Description: Global profile. Requests may be processed outside this Region.
+    Default: amazon.nova-lite-v1:0
+    # A closed list, so the IAM statements below always match the model.
+    AllowedValues: [global.amazon.nova-2-lite-v1:0, amazon.nova-lite-v1:0]
+    Description: The global profile may process requests outside this Region.
+  BedrockRegion:
+    Type: String
+    Default: us-east-1
 Resources:
   Forecasts:
     Type: AWS::DynamoDB::Table
@@ -74,12 +77,16 @@ Resources:
         Variables:
           PRICES_API_URL: !Ref PricesApiUrl
           BEDROCK_MODEL_ID: !Ref BedrockModelId
+          BEDROCK_REGION: !Ref BedrockRegion
           CACHE_TABLE: !Ref Forecasts
       Policies:
         - Statement:
             - Effect: Allow
               Action: ['dynamodb:GetItem', 'dynamodb:PutItem']
               Resource: !GetAtt Forecasts.Arn
+            - Effect: Allow
+              Action: bedrock:InvokeModel
+              Resource: !Sub 'arn:${AWS::Partition}:bedrock:${BedrockRegion}::foundation-model/${BedrockModelId}'
             - Effect: Allow
               Action: bedrock:InvokeModel
               Resource: !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/${BedrockModelId}'
