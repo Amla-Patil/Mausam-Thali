@@ -85,7 +85,7 @@ const restrictions = (restricted) =>
   toSafety({ paused: restricted, blocked: [], holdMovement: restricted });
 
 export async function requestPlan({ restricted, ...input }) {
-  const { profile, values, days, options, previous } = input;
+  const { profile, values, days, options, previous, locks } = input;
   if (BASE)
     try {
       const result = await post("/plan", {
@@ -95,6 +95,7 @@ export async function requestPlan({ restricted, ...input }) {
         days,
         options,
         ...(previous && { previous }),
+        ...(locks && { locks }),
       });
       if (
         typeof result.suppressed === "boolean" &&
@@ -108,6 +109,7 @@ export async function requestPlan({ restricted, ...input }) {
     profile,
     values,
     options,
+    locks,
     safety: restrictions(restricted),
   };
   const result = previous

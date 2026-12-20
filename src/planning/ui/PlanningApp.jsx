@@ -5,6 +5,7 @@ import { sample } from "../../data.js";
 import { cities } from "../cities.js";
 import { allowedFestivals } from "../festivals.js";
 import { getPrices } from "../pricesAdapter.js";
+import { lockKey, lockOf } from "../replan.js";
 import { BASE, loadWeather, requestPlan } from "./api.js";
 import Dashboard from "./Dashboard.jsx";
 import Evidence from "./Evidence.jsx";
@@ -19,6 +20,9 @@ const reports = {
   inRange: ["Sample report (all in range)", [14, 30, 650, 70, 90, 3]],
 };
 const tabs = ["Dashboard", "Meals", "Exercise", "Shopping"];
+const sameMeals = (a, b) =>
+  JSON.stringify(a.map((d) => d.meals.map((m) => [m.name, m.items]))) ===
+  JSON.stringify(b.map((d) => d.meals.map((m) => [m.name, m.items])));
 
 export default function PlanningApp() {
   const [tab, setTab] = useState(tabs[0]);
@@ -44,6 +48,9 @@ export default function PlanningApp() {
     purchased: [],
   });
   const [day, setDay] = useState(0);
+  // Dishes the user pinned, by date and meal.
+  const [locks, setLocks] = useState({});
+  const [released, setReleased] = useState([]);
   const [paused, setPaused] = useState(false);
   const [clock, setClock] = useState(puneClock);
   // Inputs of the plan on screen, sent back so the next one can explain its changes.
@@ -82,9 +89,24 @@ export default function PlanningApp() {
         exclude: excluded ? excluded.split(",") : [],
       },
       previous: shown.current,
+      locks,
     }).then((next) => {
       if (!active) return;
-      setResult({ ...next, city });
+      if (next.released) {
+        setReleased(next.released);
+        setLocks((old) => {
+          const kept = { ...old };
+          for (const { key } of next.released) delete kept[key];
+          return kept;
+        });
+      }
+      // Pinning changes no meal, so keep the explanation already on screen.
+      setResult((old) => ({
+        ...next,
+        city,
+        ...(old?.city === city &&
+          sameMeals(old.plan, next.plan) && { diff: old.diff }),
+      }));
       shown.current = next.suppressed
         ? null
         : {
@@ -97,7 +119,26 @@ export default function PlanningApp() {
     return () => {
       active = false;
     };
-  }, [feed, city, diet, goal, report, restricted, festival, budget, excluded]);
+  }, [
+    feed,
+    city,
+    diet,
+    goal,
+    report,
+    restricted,
+    festival,
+    budget,
+    excluded,
+    locks,
+  ]);
+
+  function toggleLock(meal) {
+    const key = lockKey(feed.days[day].date, meal.key);
+    setReleased([]);
+    setLocks(({ [key]: found, ...rest }) =>
+      found ? rest : { ...rest, [key]: lockOf(meal) },
+    );
+  }
 
   function changeCity(next) {
     setCity(next);
@@ -246,6 +287,10 @@ export default function PlanningApp() {
           restricted={restricted}
           day={day}
           setDay={setDay}
+          date={feed.days[day].date}
+          locks={locks}
+          toggleLock={toggleLock}
+          released={released}
         />
       ) : tab === "Exercise" ? (
         <Exercise today={result.plan[0]} />

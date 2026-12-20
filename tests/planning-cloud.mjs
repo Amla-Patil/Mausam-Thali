@@ -1475,3 +1475,99 @@ console.log("PASS · /plan diff is optional, validated and fits the body limit")
   );
   console.log("PASS · Sky scene follows weather, season and daylight");
 }
+
+// Meal locks survive weather, budget and preference changes; hard constraints still win.
+{
+  const {
+    makePlan: build,
+    lockKey,
+    lockOf,
+  } = await import("../src/planning/replan.js");
+  const days = calm.map((d, i) => ({ ...d, date: "2026-12-" + (20 + i) }));
+  const clear = { safetyBlocked: false, blockedFoods: [], holdMovement: false };
+  const inRange = [14, 30, 650, 70, 90, 3];
+  const base = {
+    profile,
+    values: inRange,
+    days,
+    safety: clear,
+    city: "Pune",
+  };
+  const first = build(base).plan;
+  const locks = {};
+  for (const [i, j] of [
+    [0, 0],
+    [2, 1],
+    [6, 3],
+  ])
+    locks[lockKey(days[i].date, first[i].meals[j].key)] = lockOf(
+      first[i].meals[j],
+    );
+  const same = (plan) => {
+    for (const [i, j] of [
+      [0, 0],
+      [2, 1],
+      [6, 3],
+    ]) {
+      assert.equal(plan[i].meals[j].name, first[i].meals[j].name);
+      assert.deepEqual(plan[i].meals[j].items, first[i].meals[j].items);
+    }
+  };
+  const hot = days.map((d) => ({ ...d, temp: 36, code: 61, aqi: 180 }));
+  for (const change of [
+    { days: hot },
+    { options: { budget: 1 } },
+    { options: { budget: 600 }, days: hot },
+    { options: { festival: "sankranti" } },
+    { city: "Delhi" },
+    { profile: { ...profile, goal: "Build muscle" } },
+    { prices: { Rice: { rate: 999 } } },
+  ]) {
+    const next = build({ ...base, ...change, locks });
+    same(next.plan);
+    assert.equal(next.released, undefined);
+    const replanned = replan({
+      ...base,
+      ...change,
+      locks,
+      previous: { city: "Pune", days },
+      current: { city: change.city ?? "Pune", days: change.days ?? days },
+    });
+    same(replanned.plan);
+  }
+  // A new exclusion releases the lock that contains it, and says so.
+  const [key, dish] = Object.entries(locks)[0];
+  const next = build({
+    ...base,
+    locks,
+    options: { exclude: [dish.items[0]] },
+  });
+  assert(next.released.some((r) => r.key === key));
+  assert(
+    !next.plan.some((d) =>
+      d.meals.some((m) => m.items.includes(dish.items[0])),
+    ),
+  );
+  const allergic = build({
+    ...base,
+    locks: { [key]: { ...dish, items: ["Peanuts"] } },
+    profile: { ...profile, health: { allergies: ["peanut"] } },
+  });
+  assert.equal(allergic.released[0].key, key);
+  assert(!allergic.plan[0].meals[0].items.includes("Peanuts"));
+
+  const body = { ...request, profile, values: inRange, days, locks };
+  const served = await post(body);
+  assert.equal(served.statusCode, 200);
+  same(served.data.plan);
+  for (const bad of [
+    { "today|Lunch": dish },
+    { [key]: { ...dish, items: ["Gold"] } },
+    { [key]: { ...dish, items: [] } },
+    { [key]: { ...dish, cost: 1 } },
+    { [key]: { ...dish, weights: [-1] } },
+    [],
+  ])
+    assert.equal((await post({ ...body, locks: bad })).statusCode, 400);
+  console.log("PASS · Locked meals are never overwritten");
+}

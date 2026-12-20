@@ -3,6 +3,7 @@ import { assess, buildPlan, classifyWeather } from "../planner.js";
 import { diffPlans } from "../adapt.js";
 import { foods } from "../data.js";
 import { gramsFor } from "../mealRules.js";
+import { eligible, evaluateHealth } from "../healthSafety.js";
 import { getCity } from "./cities.js";
 import { optimize } from "./optimizer.js";
 import { applyRegion } from "./regionalFoods.js";
@@ -10,6 +11,31 @@ import { applyFestival, festivalMenus } from "./festivals.js";
 import { pausedRoutine, recommend } from "./exercise.js";
 
 const suppressedPlan = { plan: [], suppressed: true };
+
+// A lock keeps one dish on one date: what is cooked, not that day's weather or price.
+export const lockKey = (date, slot) => date + "|" + slot;
+export const lockOf = ({ name, items, why, ruleId, weights }) => ({
+  name,
+  items,
+  why,
+  ruleId,
+  ...(weights && { weights }),
+});
+
+function relock(computed, dish, prices) {
+  const { regional: _, weights: __, ...slot } = computed;
+  const rates = dish.items.map((n) => prices[n]?.rate ?? foods[n].price);
+  const costs = dish.items.map((n, i) =>
+    Math.ceil((rates[i] * (dish.weights?.[i] ?? gramsFor(n))) / 1000),
+  );
+  return {
+    ...slot,
+    ...lockOf(dish),
+    rates,
+    costs,
+    cost: costs.reduce((a, b) => a + b, 0),
+  };
+}
 
 // Fails closed: anything but an explicit "not blocked" suppresses the plan.
 export function makePlan({
@@ -22,6 +48,7 @@ export function makePlan({
   safety,
   city,
   generated,
+  locks = {},
 }) {
   if (safety?.safetyBlocked !== false || !Array.isArray(safety.blockedFoods))
     return suppressedPlan;
@@ -36,8 +63,32 @@ export function makePlan({
   const report = assess(values, options.ranges);
   const banned = new Set(safe.exclude);
   let festival;
-  // Regional availability, then the festival treat. Also applied to every optimizer candidate.
-  function adjust(plan) {
+  const health = evaluateHealth(profile.health, profile.diet, safe.exclude);
+  const released = new Map();
+  // A lock never outranks a hard constraint.
+  const refusal = (dish) =>
+    !eligible(dish.items, health) || dish.items.some((n) => banned.has(n))
+      ? "it no longer fits your allergies, exclusions or diet"
+      : dish.ruleId.startsWith("festival.") && report.flagged.length
+        ? "festival sweets are held while report values are flagged"
+        : "";
+  // Locked dishes go on last, so they also bind every optimizer candidate.
+  const keep = (plan) =>
+    plan.map((day, i) => ({
+      ...day,
+      meals: day.meals.map((meal) => {
+        const key = lockKey(days[i]?.date, meal.key);
+        const dish = locks[key];
+        if (!dish) return meal;
+        const reason = refusal(dish);
+        if (!reason) return relock(meal, dish, prices);
+        released.set(key, { key, name: dish.name, reason });
+        return meal;
+      }),
+    }));
+  const adjust = (plan) => keep(shape(plan));
+  // Regional availability, then the festival treat.
+  function shape(plan) {
     const local = applyRegion(plan, {
       city,
       date: days[0]?.date,
@@ -99,6 +150,7 @@ export function makePlan({
     suppressed: false,
     ...(festival && { festival }),
     ...(optimization && { optimization }),
+    ...(released.size && { released: [...released.values()] }),
   };
 }
 
@@ -158,13 +210,14 @@ export function replan({
   current,
   generated,
   previousGenerated = generated,
+  locks,
 }) {
   const city = getCity(current.city ?? "pune")?.name;
   const before = getCity(previous.city)?.name ?? city;
   const prices = current.prices ?? {};
   // Without a price snapshot there is nothing to compare prices against.
   const oldPrices = previous.prices ?? prices;
-  const shared = { profile, values, swaps, options, safety };
+  const shared = { profile, values, swaps, options, safety, locks };
   const next = makePlan({
     ...shared,
     city: current.city,

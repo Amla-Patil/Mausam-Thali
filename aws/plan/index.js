@@ -60,6 +60,25 @@ const validPrevious = (x) =>
   validDays(x.days) &&
   (x.prices === undefined || validPrices(x.prices));
 
+const text = (v, max) => typeof v === "string" && v.length <= max;
+// Echoed back to the caller only; never put in a prompt.
+const validLocks = (locks) =>
+  object(locks) &&
+  Object.keys(locks).length <= 28 &&
+  Object.entries(locks).every(
+    ([key, dish]) =>
+      /^\d{4}-\d{2}-\d{2}\|(Breakfast|Lunch|Snack|Dinner)$/.test(key) &&
+      only(dish, ["name", "items", "why", "ruleId", "weights"]) &&
+      text(dish.name, 100) &&
+      text(dish.why, 1000) &&
+      text(dish.ruleId, 60) &&
+      list(dish.items, 8, food) &&
+      dish.items?.length > 0 &&
+      (dish.weights === undefined ||
+        (Array.isArray(dish.weights) &&
+          dish.weights.length === dish.items.length &&
+          dish.weights.every((g) => Number.isFinite(g) && g > 0 && g <= 2000))),
+  );
 function valid(body) {
   if (
     !only(body, [
@@ -70,12 +89,14 @@ function valid(body) {
       "swaps",
       "options",
       "previous",
+      "locks",
     ])
   )
     return false;
   const { confirmed, profile, values, days, swaps = {}, options = {} } = body;
   return (
     (body.previous === undefined || validPrevious(body.previous)) &&
+    (body.locks === undefined || validLocks(body.locks)) &&
     confirmed === true &&
     only(profile, [
       "diet",
@@ -134,7 +155,7 @@ async function assessHealth(evaluate, profile, exclude) {
 }
 
 async function plan(body, { evaluate = evaluateHealth, ...deps }) {
-  const { profile, values, days, swaps, options = {} } = body;
+  const { profile, values, days, swaps, options = {}, locks } = body;
   const evaluation = await assessHealth(
     evaluate,
     profile,
@@ -152,7 +173,7 @@ async function plan(body, { evaluate = evaluateHealth, ...deps }) {
           now: deps.now,
         })
       ).prices;
-  const inputs = { profile, values, swaps, options, safety };
+  const inputs = { profile, values, swaps, options, safety, locks };
   // The model is used only when there is a city and a plan to adjust.
   const { previous } = body;
   let generated, previousGenerated;

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { foods } from "../../data.js";
 import { allowedFestivals, festivalMenus } from "../festivals.js";
+import { lockKey } from "../replan.js";
 import { requestSubstitute } from "./api.js";
 
 const names = Object.keys(foods);
@@ -95,6 +96,10 @@ export default function Meals({
   restricted,
   day,
   setDay,
+  date,
+  locks,
+  toggleLock,
+  released,
 }) {
   const { plan, diff, festival, optimization, seasonal } = result;
   return (
@@ -197,6 +202,15 @@ export default function Meals({
             </select>
           </label>
         </div>
+        {released.length > 0 && (
+          <ul role="status">
+            {released.map((r) => (
+              <li key={r.key}>
+                Unlocked {r.name}: {r.reason}.
+              </li>
+            ))}
+          </ul>
+        )}
         {plan[day].meals.map((m) => (
           <article key={m.key} className="pmeal">
             <strong>
@@ -205,6 +219,14 @@ export default function Meals({
             <span>₹{m.cost}</span>
             <small>{m.items.join(", ")}</small>
             <small>{m.why}</small>
+            <button
+              type="button"
+              aria-pressed={lockKey(date, m.key) in locks}
+              aria-label={"Lock " + m.key + ": " + m.name}
+              onClick={() => toggleLock(m)}
+            >
+              {lockKey(date, m.key) in locks ? "Locked" : "Lock meal"}
+            </button>
           </article>
         ))}
       </section>

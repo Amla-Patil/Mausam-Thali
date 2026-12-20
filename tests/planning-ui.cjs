@@ -80,6 +80,21 @@ async function open(hash) {
     assert.match(text(), /→/);
     console.log("PASS · Meals: city diff, festival, budget and substitute");
 
+    // A locked dinner survives a budget change.
+    const dinner = () => all(".pmeal")[3];
+    const dish = () => dinner().querySelector("strong").textContent;
+    await click(dinner().querySelector("button"));
+    const locked = dish();
+    assert.equal(
+      dinner().querySelector("button").getAttribute("aria-pressed"),
+      "true",
+    );
+    await set($('input[name="budget"]'), "1");
+    assert.equal(dish(), locked);
+    await set($('input[name="budget"]'), "600");
+    assert.equal(dish(), locked);
+    console.log("PASS · A locked meal survives budget changes");
+
     await click(button("Exercise"));
     assert.match(text(), /Why this today/);
     assert.match(text(), /Warm-up/);
