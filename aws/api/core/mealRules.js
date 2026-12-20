@@ -186,7 +186,10 @@ export function chooseMeal(
         " · Oats add soluble fibre. Mix in ground flax."
       : glucose
         ? "High glucose · Moong adds protein and fibre."
-        : "Glucose in range · Pair the grain or pulses with seasonal produce.";
+        : (status["Fasting glucose"] === "Normal"
+            ? "Glucose in range · "
+            : "General choice · ") +
+          "Pair the grain or pulses with seasonal produce.";
   } else if (key === "Lunch") {
     const grain = grains[(dayIndex + (mode === "hot" ? 2 : 0)) % 3];
     const side = hb
@@ -232,7 +235,9 @@ export function chooseMeal(
         ? "High glucose · Choose whole fruit with an unsweetened side."
         : hb
           ? "Low Hb · Pair vitamin C with plant iron."
-          : "Glucose in range · Whole fruit keeps its fibre.";
+          : (status["Fasting glucose"] === "Normal"
+              ? "Glucose in range · "
+              : "General choice · ") + "Whole fruit keeps its fibre.";
   } else {
     const protein =
       diet === "Non-veg"
@@ -269,5 +274,29 @@ export function chooseMeal(
     (sum, x) => sum + Math.ceil((foods[x].price * gramsFor(x)) / 1000),
     0,
   );
-  return { key, hour, label, name, why, items, cost, swap, ...forecast };
+  const influences = {
+    Breakfast: [ldl && "LDL", glucose && "Fasting glucose"],
+    Lunch: [hb && "Hemoglobin"],
+    Snack: [
+      hb && "Hemoglobin",
+      glucose && "Fasting glucose",
+      b12 && "Vitamin B12",
+    ],
+    Dinner: [
+      vitD && "Vitamin D",
+      vitD && diet === "Veg" && b12 && "Vitamin B12",
+    ],
+  }[key].filter(Boolean);
+  return {
+    key,
+    hour,
+    label,
+    name,
+    why,
+    items,
+    cost,
+    swap,
+    influences,
+    ...forecast,
+  };
 }

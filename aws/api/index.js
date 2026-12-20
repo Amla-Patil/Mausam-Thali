@@ -147,8 +147,6 @@ function valid({ confirmed, values, profile, days, swaps = {}, options = {} }) {
           (n) => typeof n === "string" && Object.hasOwn(foods, n),
         ))) &&
     (options.exclude === undefined || Array.isArray(options.exclude)) &&
-    Array.isArray(values) &&
-    values.length === 6 &&
     Array.isArray(days) &&
     days.length === 7 &&
     days.every((d) => d && Number.isFinite(d.temp)) &&

@@ -5,8 +5,7 @@ import {
   pageLimit,
 } from "../../aws/reports/limits.js";
 import { pdfLines, visualLines } from "./markers.js";
-import { parseReportCSV } from "../services.js";
-import { labs } from "../data.js";
+import { csvPanel } from "./panel.js";
 
 // The portable build embeds these public runtimes as inert base64. Decode only on demand.
 const urls = new Map();
@@ -106,26 +105,7 @@ export async function readDocument(file, { mode, signal, stage, cloud }) {
     if (file.size > 16384) throw Error();
     const text = await file.text();
     signal.throwIfAborted();
-    const values = parseReportCSV(text);
-    return {
-      fields: values.map((value, i) => ({
-        value,
-        rows: [
-          {
-            raw: String(value),
-            text: text.split(/\r?\n/).find((l) =>
-              l
-                .trim()
-                .toLowerCase()
-                .startsWith(labs[i][0].toLowerCase() + ","),
-            ),
-            unit: labs[i][1],
-            source: "CSV",
-          },
-        ],
-      })),
-      source: "CSV",
-    };
+    return { ...csvPanel(text), source: "CSV" };
   }
   const bytes = new Uint8Array(await file.arrayBuffer());
   signal.throwIfAborted();

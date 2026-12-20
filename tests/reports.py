@@ -51,7 +51,9 @@ with sync_playwright() as runner:
         assert not page.locator(".meal,.move,.shop").count()
         nav("Report")
         page.get_by_text("Clear report & enter manually", exact=True).click()
-        assert fields.count() == 6 and not fields.evaluate_all("xs => xs.some(x => x.value)")
+        assert fields.count() == 0
+        page.get_by_label("Add measurement").select_option("0")
+        assert fields.count() == 1 and not fields.evaluate_all("xs => xs.some(x => x.value)")
         print("PASS offline extraction and review", name, flush=True)
 
     upload.set_input_files({"name": "bad.pdf", "mimeType": "application/pdf",

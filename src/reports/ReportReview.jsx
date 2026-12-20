@@ -18,7 +18,8 @@ export function ReportInput({ importer }) {
     remove,
   } = importer;
   const cloud = mode === "cloud";
-  const disabled = Boolean(stage) || (cloud && (!consent || !!ticket));
+  const disabled =
+    importer.locked || Boolean(stage) || (cloud && (!consent || !!ticket));
   function start(file) {
     if (disabled) return;
     if (file) load(file, mode, consent);

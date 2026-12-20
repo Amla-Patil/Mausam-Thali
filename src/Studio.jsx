@@ -58,7 +58,7 @@ export function Studio() {
     remote,
     setRemote,
     profile,
-    numbers,
+    plannerValues,
     days,
     swaps,
   } = useApp();
@@ -91,7 +91,7 @@ export function Studio() {
               ),
             ),
         },
-        values: numbers,
+        values: plannerValues,
         days,
         options: {
           ...options,

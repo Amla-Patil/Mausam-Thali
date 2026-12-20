@@ -2,9 +2,8 @@ import { useState, useRef, useEffect } from "react";
 import { sample } from "../data";
 import { cloudAvailable, cloudClient } from "./cloud";
 import { readDocument } from "./local";
-import { parseMarkers } from "./markers";
-
-const blank = () => Array(6).fill(null);
+import { readPanel } from "./panel.js";
+import { blank } from "../biomarkers.js";
 export function useReportImport(draft, setOptions, access) {
   const active = useRef(null),
     retryFile = useRef(null);
@@ -61,7 +60,7 @@ export function useReportImport(draft, setOptions, access) {
   async function load(file, mode = "text", consent = false) {
     if (active.current || !file) return;
     reset();
-    draft(blank());
+    draft(blank(), false, "import");
     const controller = new AbortController();
     active.current = controller;
     const { signal } = controller;
@@ -101,23 +100,33 @@ export function useReportImport(draft, setOptions, access) {
       update("Identifying biomarkers");
       if (data.lines) await new Promise((r) => setTimeout(r, 30));
       signal.throwIfAborted();
-      const fields = data.fields ?? parseMarkers(data.lines);
+      const { fields, unknown } = data.fields ? data : readPanel(data.lines);
       update("Validating measurements");
       if (data.lines) await new Promise((r) => setTimeout(r, 30));
       signal.throwIfAborted();
-      setReview({ fields, source: data.source });
+      setReview({
+        fields,
+        unknown,
+        documentName: file.name,
+        source: data.source,
+      });
       draft(
         fields.map((f) => f.value),
         false,
         data.source === "CSV"
-          ? "Six values imported locally. Verify them below."
+          ? fields.filter((f) => f.value != null).length === 6
+            ? "Six values imported locally. Verify them below."
+            : "CSV imported locally. Verify each result."
           : "",
       );
       if (fields.every((f) => f.value === null))
         setIssue(
-          "No reliable results found. Try local OCR or enter the six measurements manually.",
+          "No reliable results found. Try local OCR or enter measurements manually.",
         );
-      if (fields.every((f) => f.value !== null)) {
+      if (
+        fields.some((f) => f.value != null) &&
+        fields.every((f) => !f.rows.length || f.value != null)
+      ) {
         retryFile.current = null;
         setRetryable(false);
       }
@@ -145,6 +154,7 @@ export function useReportImport(draft, setOptions, access) {
     review,
     issue,
     clear,
+    reset,
     demo,
     cancel,
     ticket,

@@ -276,6 +276,12 @@ function Meals({ day = 0 }) {
               }
             </div>
             <small>{m.why}</small>
+            {!m.recipe && !m.ruleId.startsWith("festival.") && (
+              <small>
+                Base selection ·{" "}
+                {m.influences?.join(", ") || "General preferences and weather"}
+              </small>
+            )}
             <details className="ingredients">
               <summary>Ingredients · ≈ ₹{m.cost}</summary>
               <p>
@@ -343,9 +349,11 @@ function Movement({ day = 0 }) {
         <p className="small">
           {byName.Hemoglobin === "Low"
             ? "Low Hb · Keep it easy and rest if tired."
-            : "Glucose " +
-              byName["Fasting glucose"].toLowerCase() +
-              " · Regular movement supports glucose balance."}
+            : byName["Fasting glucose"] === "Missing"
+              ? "General movement · No fasting glucose result available."
+              : "Glucose " +
+                byName["Fasting glucose"].toLowerCase() +
+                " · Regular movement supports glucose balance."}
         </p>
         {page === "Today" && (
           <button className="primary" onClick={() => go("Move")}>
@@ -380,7 +388,7 @@ export function Today() {
       "Low vitamin D · Morning sun exposure varies. Avoid sunburn and discuss your result with a clinician.",
     byName["Fasting glucose"] === "High" &&
       "High glucose · Choose unsweetened drinks and whole fruit.",
-    byName.TSH !== "Normal" &&
+    ["High", "Low"].includes(byName.TSH) &&
       "Discuss your TSH result with an endocrinologist before changing your diet.",
   ].filter(Boolean);
   return (
@@ -405,7 +413,19 @@ export function Today() {
               <h2>Report highlights</h2>
               <Link to="Report">Edit</Link>
             </div>
-            {(flagged.length ? flagged : [0, 1, 2]).map((i) => (
+            {labs.some((_, i) => numbers[i] == null) && (
+              <small>
+                Only confirmed results with planner rules are used. Missing
+                tests are unavailable, never assumed normal.
+              </small>
+            )}
+            {(flagged.length
+              ? flagged
+              : labs
+                  .map((_, i) => i)
+                  .filter((i) => numbers[i] != null)
+                  .slice(0, 3)
+            ).map((i) => (
               <div className="row strip" key={i}>
                 <b>{labs[i][0]}</b>
                 <div className="tools">

@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { validHealth } from "./core/healthSafety.js";
-import { foods, labs } from "./core/data.js";
+import { historyLabs as labs } from "./core/biomarkers.js";
+import { foods } from "./core/data.js";
 import { accountStore } from "./accountStore.js";
 
 export function accountOwner(event, env = process.env) {

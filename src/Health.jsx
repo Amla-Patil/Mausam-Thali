@@ -1,3 +1,4 @@
+import { registry } from "./biomarkers.js";
 import { ReportInput, Evidence } from "./reports/ReportReview";
 import { Fragment } from "react";
 import { HealthPreferences } from "./HealthPreferences";
@@ -136,7 +137,19 @@ export function Report() {
     importer,
     draft,
     busy,
-    numbers,
+    editNumbers: numbers,
+    visible,
+    previous,
+    reviewed,
+    setReviewed,
+    unresolved,
+    addTest,
+    testDate,
+    changeDate,
+    appendReport,
+    clearReports,
+    demo,
+    wellness,
     confirmed,
     confirm,
     message,
@@ -149,15 +162,24 @@ export function Report() {
     const next = ranges.map((r) => r.slice());
     next[i][k] = Number.isFinite(v) ? v : null;
     setOptions((o) => ({ ...o, ranges: next }));
-    draft(numbers);
+    draft(numbers, demo);
   }
   const { review } = importer;
+  const locked = confirmed && !demo && visible.length > 0;
   return (
     <div className="stack">
       <section className="card stack">
-        <ReportInput importer={importer} />
+        {previous.length > 0 && (
+          <small>
+            Clearing removes all combined documents from this session.
+          </small>
+        )}
+        <ReportInput importer={{ ...importer, locked, clear: clearReports }} />
         <div className="row">
-          <button disabled={busy} onClick={() => importer.demo()}>
+          <button
+            disabled={busy || locked || !!previous.length}
+            onClick={() => importer.demo()}
+          >
             Load sample report
           </button>
           <small>Only demo buttons insert fictional values.</small>
@@ -170,13 +192,13 @@ export function Report() {
             CSV template ↓
           </a>
           <button
-            disabled={busy}
+            disabled={busy || locked || !!previous.length}
             onClick={() => importer.demo([14, 32, 420, 88, 91, 2.2])}
           >
             In-range demo
           </button>
           <button
-            disabled={busy}
+            disabled={busy || locked || !!previous.length}
             onClick={() => importer.demo([7, 16, 380, 195, 215, 2.5])}
           >
             Safety demo
@@ -187,15 +209,132 @@ export function Report() {
       <Warning />
       {!busy && (
         <form
-          className={review ? "card stack reportReview" : "card stack"}
+          className="card stack reportReview"
           autoComplete="off"
           onSubmit={(e) => e.preventDefault()}
         >
           <h2>Review values</h2>
+          <label>
+            Test date · required to combine reports
+            <input
+              type="date"
+              value={testDate}
+              disabled={locked && !!testDate}
+              onChange={(e) => changeDate(e.target.value)}
+            />
+          </label>
+          <p>
+            {review?.documentName || "Manual / demo"} · {visible.length} listed
+            · {confirmed ? visible.length : 0} confirmed in this document ·{" "}
+            {visible.filter((i) => numbers[i] == null).length +
+              (review?.unknown?.length || 0)}{" "}
+            requiring review
+          </p>
+          <small>
+            Only confirmed results with existing planner rules affect meals or
+            movement. Missing values are unavailable. Other tests are
+            informational only.
+          </small>
+          {previous.map(({ record, label, unknown }, j) => (
+            <section key={j} className="note">
+              <b>
+                {record.date} · {label} · confirmed
+              </b>
+              {unknown?.map((text, i) => (
+                <blockquote key={i}>Review only · {text}</blockquote>
+              ))}
+              {Object.entries(record.measurements).map(([name, m]) => {
+                const i = registry.findIndex((r) => r.name === name),
+                  v = numbers[i];
+                return (
+                  <p key={name}>
+                    {name} {m.value} {m.unit}
+                    {v != null && testDate && record.date !== testDate
+                      ? " · Difference " +
+                        Number(Math.abs(m.value - v).toPrecision(10)) +
+                        " " +
+                        m.unit
+                      : ""}
+                  </p>
+                );
+              })}
+            </section>
+          ))}
+          {previous.length > 0 && (
+            <p>
+              Confirm to combine these documents. The latest dated value for
+              each test is used. Every document remains subject to mandatory
+              stops. Differences do not establish improvement.
+            </p>
+          )}
+          {results.conflicts.length > 0 && (
+            <p role="alert">
+              Same-date conflict · {results.conflicts.join(", ")}. Check the
+              dates and measurements with your lab.
+            </p>
+          )}
+          {!!review?.unknown?.length && (
+            <div className="notice">
+              <b>Unsupported results · review with your clinician</b>
+              {review.unknown.map((x, i) => (
+                <blockquote key={i}>{x}</blockquote>
+              ))}
+              <label>
+                <input
+                  type="checkbox"
+                  checked={reviewed}
+                  disabled={locked}
+                  onChange={(e) => setReviewed(e.target.checked)}
+                />{" "}
+                I have resolved these findings with a professional. They will
+                not be used for planning.
+              </label>
+            </div>
+          )}
+          {!locked && (
+            <label>
+              Add measurement
+              <select
+                value=""
+                onChange={(e) =>
+                  e.target.value !== "" && addTest(Number(e.target.value))
+                }
+              >
+                <option value="">Choose a test</option>
+                {registry.map(
+                  ({ name, panel }, i) =>
+                    !visible.includes(i) && (
+                      <option key={name} value={i}>
+                        {panel} · {name}
+                      </option>
+                    ),
+                )}
+              </select>
+            </label>
+          )}
+          {locked && (
+            <button
+              type="button"
+              disabled={
+                !testDate || previous.length >= 11 || !!results.serious.length
+              }
+              onClick={appendReport}
+            >
+              Add another report
+            </button>
+          )}
+          {!visible.length &&
+            !review &&
+            !previous.length &&
+            !importer.issue && (
+              <button type="button" onClick={wellness}>
+                Continue without a report · General wellness
+              </button>
+            )}
           {!confirmed && (
             <small role="status">
               Awaiting confirmation · Meals and movement are paused until you
-              confirm all six values.
+              confirm the listed values.
             </small>
           )}
           {review && (
@@ -219,88 +358,117 @@ export function Report() {
               </tr>
             </thead>
             <tbody>
-              {labs.map(([name, unit, min, max], i) => (
-                <Fragment key={name}>
-                  <tr>
-                    <th scope="row">
-                      {name}
-                      <br />
-                      <small>{unit}</small>
-                    </th>
-                    <td>
-                      <input
-                        aria-label={name + " in " + unit}
-                        aria-describedby={review ? "evidence-" + i : undefined}
-                        type="number"
-                        step="any"
-                        min="0"
-                        required
-                        value={numbers[i] ?? ""}
-                        onChange={(e) =>
-                          draft(
-                            numbers.map((v, j) =>
-                              j === i
-                                ? e.target.value === ""
-                                  ? null
-                                  : e.target.valueAsNumber
-                                : v,
-                            ),
-                          )
-                        }
-                      />
-                    </td>
-                    <td>
-                      {ranges[i][0]}
-                      {["LDL", "Fasting glucose"].includes(name)
-                        ? " to <"
-                        : "–"}
-                      {ranges[i][1]}
-                    </td>
-                    <td>
-                      <Chip name={name} />
-                    </td>
-                  </tr>
-                  {review && (
-                    <Evidence
-                      index={i}
-                      field={review.fields[i]}
-                      current={numbers[i]}
-                      unit={unit}
-                    />
-                  )}
-                </Fragment>
-              ))}
+              {registry.map(
+                ({ name, unit, interpreted }, i) =>
+                  visible.includes(i) && (
+                    <Fragment key={name}>
+                      <tr>
+                        <th scope="row">
+                          {name}
+                          <br />
+                          <small>{unit}</small>
+                        </th>
+                        <td>
+                          <input
+                            aria-label={name + " in " + unit}
+                            disabled={locked}
+                            aria-describedby={
+                              review?.fields[i]?.rows.length
+                                ? "evidence-" + i
+                                : undefined
+                            }
+                            type="number"
+                            step="any"
+                            min="0"
+                            required
+                            value={numbers[i] ?? ""}
+                            onChange={(e) =>
+                              draft(
+                                numbers.map((v, j) =>
+                                  j === i
+                                    ? e.target.value === ""
+                                      ? null
+                                      : e.target.valueAsNumber
+                                    : v,
+                                ),
+                                demo,
+                              )
+                            }
+                          />
+                        </td>
+                        <td>
+                          {interpreted ? (
+                            <>
+                              {ranges[i][0]}
+                              {["LDL", "Fasting glucose"].includes(name)
+                                ? " to <"
+                                : "–"}
+                              {ranges[i][1]}
+                            </>
+                          ) : (
+                            "—"
+                          )}
+                        </td>
+                        <td>
+                          {numbers[i] == null ||
+                          results.conflicts.includes(name) ? (
+                            "Review"
+                          ) : interpreted ? (
+                            numbers[i] !== results.numbers[i] ? (
+                              "Historical"
+                            ) : (
+                              <Chip name={name} />
+                            )
+                          ) : (
+                            "Info only"
+                          )}
+                        </td>
+                      </tr>
+                      {!!review?.fields[i]?.rows.length && (
+                        <Evidence
+                          index={i}
+                          field={review.fields[i]}
+                          current={numbers[i]}
+                          unit={unit}
+                        />
+                      )}
+                    </Fragment>
+                  ),
+              )}
             </tbody>
           </table>
           <details className="ranges">
             <summary>Edit lab reference ranges</summary>
-            {labs.map(([name, unit], i) => (
-              <div key={name}>
-                <b>
-                  {name} · {unit}
-                </b>
-                <div className="rangeRow">
-                  {["Min", "Max"].map((label, k) => (
-                    <label key={label}>
-                      {label}
-                      <input
-                        aria-label={name + " " + label}
-                        type="number"
-                        min="0"
-                        step="any"
-                        value={ranges[i][k] ?? ""}
-                        onChange={(e) => edit(i, k, e.target.valueAsNumber)}
-                      />
-                    </label>
-                  ))}
-                </div>
-              </div>
-            ))}
+            {labs.map(
+              ([name, unit], i) =>
+                visible.includes(i) && (
+                  <div key={name}>
+                    <b>
+                      {name} · {unit}
+                    </b>
+                    <div className="rangeRow">
+                      {["Min", "Max"].map((label, k) => (
+                        <label key={label}>
+                          {label}
+                          <input
+                            aria-label={name + " " + label}
+                            type="number"
+                            min="0"
+                            step="any"
+                            value={ranges[i][k] ?? ""}
+                            onChange={(e) => edit(i, k, e.target.valueAsNumber)}
+                          />
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+                ),
+            )}
             <button
               type="button"
               onClick={() => {
                 setOptions((o) => ({ ...o, ranges: [] }));
-                draft(numbers);
+                draft(numbers, demo);
               }}
             >
               Reset ranges
@@ -311,15 +479,20 @@ export function Report() {
             fictional reports and independent of reference ranges.
           </small>
           {!results.complete && (
-            <p>Fill all values and check each minimum is below its maximum.</p>
+            <p>
+              Check detected tests, dates, units and ranges. Resolve uncertain
+              findings with a clinician.
+            </p>
           )}
           <button
             type="button"
             onClick={confirm}
-            disabled={!results.complete}
+            disabled={!results.complete || unresolved || results.wellness}
             className="primary"
           >
-            Confirm values →
+            {previous.length
+              ? "Confirm and combine reports →"
+              : "Confirm values →"}
           </button>
         </form>
       )}
@@ -370,7 +543,7 @@ export function Doctors() {
               </div>
             ))}
           </section>
-          {confirmed ? (
+          {confirmed && !results.wellness ? (
             <button className="primary" onClick={share}>
               Share report with doctor
             </button>

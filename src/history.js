@@ -1,6 +1,10 @@
-import { labs } from "./data.js";
-export function snapshot({ confirmed, numbers, busy, demo, importer }, date) {
+import { historyLabs as labs } from "./biomarkers.js";
+export function snapshot(
+  { confirmed, numbers, editNumbers, busy, demo, importer },
+  date,
+) {
   if (!confirmed || demo || busy || !date) return null;
+  numbers = editNumbers ?? numbers;
   const measurements = {};
   labs.forEach(([name, unit], i) => {
     if (Number.isFinite(numbers[i]) && numbers[i] >= 0)

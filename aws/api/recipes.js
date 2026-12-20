@@ -117,6 +117,8 @@ export function normalizeRecipe(payload, id) {
     root.instructions ??
     payload.instructions;
   const steps = (Array.isArray(instructions) ? instructions : [instructions])
+    .flatMap((x) => x?.steps ?? x)
+    .slice(0, 100)
     .map((x) => text(x?.instruction ?? x?.instructions ?? x?.step ?? x, 5000))
     .filter(Boolean);
   const servings = quantity(

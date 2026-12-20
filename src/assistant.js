@@ -184,7 +184,8 @@ export function answer(c, question, previous = {}) {
     c.page === "Week plan" ? c.day : 0,
   );
   const { plan, options, profile, numbers, confirmed, busy } = c;
-  const report = assess(numbers, options.ranges);
+  const values = c.plannerValues ?? numbers;
+  const report = assess(values, options.ranges);
   const safety = evaluateHealth(profile.health, profile.diet, options.exclude);
   const state =
     !confirmed ||
@@ -226,7 +227,7 @@ export function answer(c, question, previous = {}) {
             "A confirmed report and a complete eligible week are required."
         : state === "limited"
           ? "Meals passed the ingredient checks. Movement awaits professional review."
-          : "Report and ingredient checks passed. Verify recipes and cross-contact separately.",
+          : "Available measurements and ingredients checked. Missing tests are not assessed. Verify recipes and cross-contact separately.",
       "Clinical policy and ingredient checks",
     );
   if (category === "referral") {
@@ -357,7 +358,7 @@ export function answer(c, question, previous = {}) {
   }
   const next = { ...options, ...patch };
   const preview = applyRecipes(
-    buildPlan(profile, numbers, c.days, c.swaps, next),
+    buildPlan(profile, values, c.days, c.swaps, next),
     c.picks ?? {},
     profile.diet,
     next,

@@ -1,3 +1,4 @@
+import { blank, measurementsOf } from "./biomarkers.js";
 import { Account, History } from "./Account.jsx";
 import { useAccount } from "./useAccount.js";
 import { accessFor } from "./accountAuth.js";
@@ -102,7 +103,7 @@ function App({ fresh, onReset, account }) {
   );
   const [profile, setProfile] = useState(fresh ? empty : initial);
   const [report, setReport] = useState({
-    numbers: fresh ? Array(6).fill(null) : sample,
+    numbers: fresh ? blank() : sample,
     confirmed: !fresh,
     demo: !fresh,
   });
@@ -201,20 +202,55 @@ function App({ fresh, onReset, account }) {
       c.abort();
     };
   }, []);
+  const importer = useReportImport(draft, setOptions, access);
+  const [previous, setPrevious] = useState([]);
+  const [testDate, setTestDate] = useState("");
+  const [added, setAdded] = useState([]);
+  const [reviewed, setReviewed] = useState(false);
+  const visible = numbers.flatMap((v, i) =>
+    v != null || importer.review?.fields[i]?.rows.length || added.includes(i)
+      ? [i]
+      : [],
+  );
+  const unresolved =
+    visible.some((i) => numbers[i] == null) ||
+    !!(importer.review?.unknown?.length && !reviewed);
+  const current = { date: testDate, measurements: measurementsOf(numbers) };
+  const plannerValues = useMemo(
+    () =>
+      report.wellness
+        ? { wellness: true }
+        : {
+            reports: [
+              ...previous.map((x) => x.record),
+              { date: testDate, measurements: measurementsOf(numbers) },
+            ],
+          },
+    [report, testDate, previous],
+  );
   const results = useMemo(
-    () => assess(numbers, options.ranges),
-    [numbers, options.ranges],
+    () => assess(plannerValues, options.ranges),
+    [plannerValues, options.ranges],
   );
   const source =
     smog || cold || scenario !== "forecast" || preview !== null
       ? "Simulation"
       : feed.source;
-  const importer = useReportImport(draft, setOptions, access);
+
   const busy = !!importer.stage;
   const basePlan = useMemo(() => {
-    if (!confirmed || busy) return [];
-    return buildPlan(profile, numbers, days, swaps, options);
-  }, [confirmed, busy, profile, numbers, days, swaps, options]);
+    if (!confirmed || busy || unresolved) return [];
+    return buildPlan(profile, plannerValues, days, swaps, options);
+  }, [
+    confirmed,
+    busy,
+    unresolved,
+    profile,
+    plannerValues,
+    days,
+    swaps,
+    options,
+  ]);
   const plan = useMemo(
     () =>
       applyRecipes(
@@ -236,16 +272,26 @@ function App({ fresh, onReset, account }) {
     heading.current?.focus({ preventScroll: true });
   }, [page]);
   function draft(numbers, demo = false, note = "") {
-    if (demo) setOptions((o) => ({ ...o, ranges: [] }));
+    if (numbers.every((v) => v === null) && !demo && note === "import") {
+      setAdded([]);
+      setTestDate("");
+      setReviewed(false);
+    }
+    if (demo && note) {
+      setTestDate("");
+      setReviewed(false);
+      setAdded([]);
+      setOptions((o) => ({ ...o, ranges: [] }));
+    }
     setReport({ numbers, confirmed: false, demo });
-    setMessage(note);
+    setMessage(note === "import" ? "" : note);
     setChecked(new Set());
     setSwaps({});
     setPicks({});
     setDay(0);
   }
   function confirm() {
-    if (!results.complete || busy) return;
+    if (!results.complete || busy || unresolved) return;
     importer.release();
     setReport({ ...report, confirmed: true });
     setMessage("");
@@ -325,7 +371,74 @@ function App({ fresh, onReset, account }) {
       setPicks({});
       setPage("Report");
     },
-    numbers,
+    numbers: results.numbers,
+    editNumbers: numbers,
+    plannerValues,
+    visible,
+    previous,
+    unresolved,
+    reviewed,
+    setReviewed,
+    testDate,
+    changeDate: (date) => {
+      setTestDate(date);
+      draft(numbers, demo);
+    },
+    addTest: (i) => {
+      setAdded((a) => [...a, i]);
+      draft(
+        [...blank()].map((_, j) => numbers[j] ?? null),
+        demo,
+      );
+    },
+    clearReports: () => {
+      setPrevious([]);
+      setTestDate("");
+      setAdded([]);
+      setReviewed(false);
+      importer.clear();
+    },
+    wellness: () => {
+      if (
+        !visible.length &&
+        !previous.length &&
+        !importer.review &&
+        !busy &&
+        !importer.issue
+      ) {
+        setReport({
+          numbers: blank(),
+          wellness: true,
+          confirmed: true,
+          demo: false,
+        });
+        setPage("Today");
+      }
+    },
+    appendReport: () => {
+      if (
+        !confirmed ||
+        demo ||
+        !testDate ||
+        !visible.length ||
+        previous.length >= 11 ||
+        results.serious.length
+      )
+        return;
+      setPrevious([
+        ...previous,
+        {
+          record: current,
+          label: importer.review?.documentName || "Manual",
+          unknown: importer.review?.unknown,
+        },
+      ]);
+      setAdded([]);
+      setTestDate("");
+      setReviewed(false);
+      importer.reset();
+      draft(blank());
+    },
     confirmed,
     demo,
     results,
@@ -418,7 +531,9 @@ function App({ fresh, onReset, account }) {
                 {demo
                   ? "Sample report"
                   : confirmed
-                    ? "Confirmed report"
+                    ? report.wellness
+                      ? "General wellness"
+                      : "Confirmed report"
                     : "Review report"}
               </button>
               <button
