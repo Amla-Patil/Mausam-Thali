@@ -4,7 +4,7 @@ The included walkthrough is a silent, captioned local preview. Record live AWS e
 
 | Time | Presenter | Action |
 | --- | --- | --- |
-| 0:00 to 0:20 | A | Introduce a Pune winter morning. Show the sample report, fictional values, and confirmation. |
+| 0:00 to 0:20 | A | Introduce a Pune winter morning. Choose Explore with fictional demo data, then show the sample report and fictional values. |
 | 0:20 to 0:50 | A | Choose Cold morning, expand What changed, restore Forecast, then toggle Smoggy day. Point out the unchanged meals and indoor switch. |
 | 0:50 to 1:15 | B | Apply a budget ₹15 under the displayed total. Show estimates, tick a grocery and demonstrate a quantity change. Clear the limit. |
 | 1:15 to 1:35 | B | Load In-range demo and confirm. Choose Makar Sankranti. Point out the single snack change. |

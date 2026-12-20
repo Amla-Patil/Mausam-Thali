@@ -2,7 +2,9 @@
 
 Weather-aware Indian meal planning that explains its changes and fails closed on health information.
 
-**Live demo:** `<LIVE_DEMO_URL>` (not deployed yet)
+**Live demo:** `LIVE_APP_URL` (to be filled in once Amplify Hosting is up)
+
+**Live planning API:** `https://9u1ao8c42c.execute-api.ap-south-1.amazonaws.com` (try [`/weather?city=pune`](https://9u1ao8c42c.execute-api.ap-south-1.amazonaws.com/weather?city=pune))
 
 **Food and fitness guidance, not medical advice.** Prototype only. Use fictional data. Sample reports, clinic listings and catalogue prices are fictional or illustrative.
 
@@ -17,11 +19,13 @@ A household's food plan has to cope with the day's weather and air, what is in s
 - A re-plan shows **what changed and why**. Meals can be **locked**, and the last change can be **undone**.
 - Allergies, exclusions and safety pauses outrank preferences, budgets, festivals and locks.
 
+The app opens empty. Choose **Explore with fictional demo data** to try it without entering anything; no account is needed.
+
 The 3-city planner is at `/#planner`. The main app (lab report, plan studio, assistant, accounts) is the home page.
 
 ## Architecture
 
-Two SAM stacks today. Neither has been deployed.
+Two SAM stacks. The planning stack is deployed in ap-south-1; the main app stack is not.
 
 ```mermaid
 flowchart LR
@@ -60,7 +64,7 @@ Each request logs `requestId, route, statusCode, durationMs, source, errorCode`,
 | Allergen and product wording | [FDA](https://www.fda.gov/food/buy-store-serve-safe-food/food-allergies-what-you-need-know), [NIH ODS](https://ods.od.nih.gov/factsheets/WYNTK-Consumer/), [NIDDK](https://www.niddk.nih.gov/health-information/kidney-disease/chronic-kidney-disease-ckd/healthy-eating-adults-chronic-kidney-disease) | Context for conservative limits, **pending clinician review**. |
 | Food catalogue, dishes, prices, weights, festival menus | Written by the team | Illustrative, not verified nutrition data. |
 
-Bundled dependency licences are in `THIRD-PARTY-NOTICES.txt`. The repository has no licence file of its own yet.
+Bundled dependency licences are in `THIRD-PARTY-NOTICES.txt`. This repository is released under the [MIT Licence](LICENSE).
 
 ## Measured evidence
 
@@ -77,15 +81,26 @@ The fixtures cover allergies (5), contradictory preferences (5), weather data (5
 
 Local handler timings from `node tests/planning-perf.mjs` (same day, mocked): `/plan` about 1 ms, with a weekly budget about 9 ms, 30 simultaneous plans about 23 ms. Model, weather and database timeouts cut off at about 4, 5.5 and 2 seconds. **None of these are deployed latencies**, and no user testing has been done.
 
+### From the deployed stack
+
+Excerpt of one CloudWatch telemetry line, as recorded by the team on 2026-12-20:
+
+```json
+{"durationMs": 2424, "source": "fallback-rules"}
+```
+
+The model did not supply that answer, so the deterministic rules did. The log line carries no health values, report data or prompt.
+
 ## Deploy and tear down
 
 Needs AWS CLI, SAM CLI, credentials and Nova 2 Lite access in ap-south-1. **The planning API has no login and `/plan` can call a paid model: set an AWS Budgets alert first.**
 
 ```bash
-# Planning stack
+# Planning stack. WebOrigin is the site's exact address, no trailing slash.
 node aws/plan/sync.cjs
 sam build -t aws/planning-cloud.yaml
-sam deploy --guided --stack-name mausam-planning --region ap-south-1
+sam deploy --stack-name mausam-thali-planning --region ap-south-1 --resolve-s3 \
+  --capabilities CAPABILITY_IAM --parameter-overrides WebOrigin=https://YOUR-APP.amplifyapp.com
 
 # Main app stack (parameters in aws/README.md)
 npm run sync
@@ -93,15 +108,15 @@ sam build -t aws/template.yaml
 sam deploy --guided --stack-name mausam-winter-demo --region ap-south-1
 
 # Tear down
-sam delete --stack-name mausam-planning --region ap-south-1
+sam delete --stack-name mausam-thali-planning --region ap-south-1
 sam delete --stack-name mausam-winter-demo --region ap-south-1
 ```
 
-Set `VITE_PLAN_API_BASE` and `VITE_API_BASE` to the stacks' `ApiBase` outputs before building the site. Parameters, smoke checks and Amplify steps: [`Docs/DEPLOY_AND_MERGE.md`](Docs/DEPLOY_AND_MERGE.md).
+Set `VITE_PLAN_API_BASE` to the planning stack's `ApiBase` before building the site. Set `VITE_API_BASE` only to the **main** stack's `ApiBase`: the planning stack has no prices, assistant or recipe routes. Parameters, smoke checks and Amplify steps: [`Docs/DEPLOY_AND_MERGE.md`](Docs/DEPLOY_AND_MERGE.md).
 
 ## Honest limitations
 
-- **Nothing is deployed**, and Bedrock has never been called for real. When the model is not enabled, throttled, slow or wrong, the deterministic rules answer and the response says `fallback-rules` or `rules`.
+- **No real Nova 2 Lite answer has been confirmed**; the live log above shows the fallback. The main app stack (accounts, assistant, report processing) is not deployed. When the model is not enabled, throttled, slow or wrong, the deterministic rules answer and the response says `fallback-rules` or `rules`.
 - Nova 2 Lite uses a global inference profile, so requests may be processed outside India.
 - The planner views use demo inputs and one "health restriction" checkbox, not the main app's report and health screens. The checkbox pauses the plan.
 - Undo goes back one step within a city. Locks and undo are not saved across a reload.

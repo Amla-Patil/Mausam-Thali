@@ -17,7 +17,7 @@ Branch `feature/dynamic-planning-cloud`. Teammate branch: `feature/ai-health-inf
 | Weather-based exercise recommendations | Indoor/outdoor routine choice | Extend |
 | Shopping list quantity management | ±50 g and remove | Extend |
 | API performance, caching and failure tests | Weather cache tests | New |
-| AWS deployment | SAM template, not verified in cloud | Extend and verify |
+| AWS deployment | Planning stack live (CORS needs the site address); main stack not deployed | Extend and verify |
 
 **Not ours:** chatbot/Strands agent, Textract OCR, doctor recommendations, Agmarknet scraping, clinical safety rules, `/agent`, `/reports`, `/prices`, `/safety-log`.
 
@@ -34,7 +34,7 @@ Branch `feature/dynamic-planning-cloud`. Teammate branch: `feature/ai-health-inf
 
 Built so far: `src/planning/`, `tests/planning-cloud.mjs`, the three-city `aws/weather/`, `aws/plan/` (`POST /plan` only) and `aws/planning-cloud.yaml`.
 
-## API contracts (all built, none deployed)
+## API contracts (planning routes deployed)
 
 ### `GET /weather?city=pune|mumbai|delhi`
 

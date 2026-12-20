@@ -20,7 +20,9 @@
 - [ ] Confirm one real Nova 2 Lite call (`source: nova-2-lite` in the telemetry line)
 - [ ] Set an AWS Budgets alert
 - [ ] Ask Amla whether a declared medication should pause planning
-- [ ] Add a LICENSE file (team decision)
+- [x] Add a LICENSE file (MIT, added 2026-12-20)
+- [ ] Redeploy the planning stack with `WebOrigin` set to the Amplify URL (no CORS header on 2026-12-20)
+- [ ] Put the Amplify URL in place of `LIVE_APP_URL` in README.md
 - [ ] Record the demo video and submit
 
 ## Merge checklist

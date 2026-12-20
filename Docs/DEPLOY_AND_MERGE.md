@@ -1,10 +1,10 @@
 # Deploy and merge guide
 
-State on 2026-12-20: nothing has been deployed. `sam` and `aws` were not installed on the development machine.
+State on 2026-12-20: the planning stack answers at `https://9u1ao8c42c.execute-api.ap-south-1.amazonaws.com` (deployed by the team from another machine). It returned **no `Access-Control-Allow-Origin` header**, so a browser cannot call it until it is redeployed with `WebOrigin` set to the site address. The main app stack is not deployed.
 
 ## Before you deploy
 
-- **The API has no login.** `/weather`, `/plan` and `/plan/substitute` are public. `/plan` can call Bedrock, which costs money. The stack limits it to 5 requests a second (burst 10). Set an AWS Budgets alert first, and delete the stack when the demo is over (`sam delete --stack-name mausam-planning --region ap-south-1`).
+- **The API has no login.** `/weather`, `/plan` and `/plan/substitute` are public. `/plan` can call Bedrock, which costs money. The stack limits it to 5 requests a second (burst 10). Set an AWS Budgets alert first, and delete the stack when the demo is over (`sam delete --stack-name mausam-thali-planning --region ap-south-1`).
 - Nova 2 Lite uses a global inference profile: requests may be processed outside India. No health values are sent to it.
 - You need AWS CLI v2 and SAM CLI, signed in (`aws sts get-caller-identity`), and access to Amazon Nova 2 Lite in the Bedrock console.
 
@@ -16,7 +16,7 @@ Run from the repository root.
 node aws/plan/sync.cjs
 sam validate --lint -t aws/planning-cloud.yaml --region ap-south-1
 sam build -t aws/planning-cloud.yaml
-sam deploy --guided --stack-name mausam-planning --region ap-south-1
+sam deploy --guided --stack-name mausam-thali-planning --region ap-south-1
 ```
 
 `sam deploy` takes no `-t`: it must use the built template in `.aws-sam/`. In the prompts, allow IAM role creation, and answer `y` to each "has no authentication" question.
@@ -61,7 +61,7 @@ No SPA rewrite is needed: the app routes with `#`. If path routes are added late
 | Frontend variable | Meaning |
 | --- | --- |
 | `VITE_PLAN_API_BASE` | API for the planner views. Falls back to `VITE_API_BASE`. Empty means on-device rules. |
-| `VITE_API_BASE` | The existing app's API. Listed in `.env.example`. |
+| `VITE_API_BASE` | The **main** stack's API only. Leave it unset until that stack is deployed. |
 
 ## Merge runbook
 
@@ -150,7 +150,7 @@ Fold `aws/planning-cloud.yaml` into `aws/template.yaml`:
 - Replace `PuneWeather`'s schedule `rate(3 hours)` with `rate(30 minutes)`.
 - Copy `PlanFunction` and the `PricesApiUrl` and `BedrockModelId` parameters. Delete the `Plan` event from `Planner`, so only one function owns `POST /plan`.
 - Do not set `PricesApiUrl` with `!Ref Api` inside the template: that makes a circular dependency. Pass it as a parameter on a second deploy.
-- Deploy this as the one stack and delete `mausam-planning`.
+- Deploy this as the one stack and delete `mausam-thali-planning`.
 
 **Decide first:** her `/plan` loads cached USDA nutrition records for `options.nutritionFoods` and passes them to the planner. Ours accepts the field but does not load them, so taking over `/plan` drops nutrient-backed swaps. Either port that block (her `cachedNutrition` needs her table and a read permission) or leave `/plan` with `Planner` and move only `/plan/substitute`.
 

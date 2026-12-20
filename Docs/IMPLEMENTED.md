@@ -2,6 +2,12 @@
 
 ## This branch
 
+### Release audit (2026-12-20)
+
+- The app opens empty. Fictional profile and report load only from "Explore with fictional demo data" or the Report demo buttons.
+- Account card polish; MIT `LICENSE`; `customHttp.yml` security headers; README and guides updated for the deployed planning API.
+- Shared files edited: `src/main.jsx`, `src/Account.jsx`, `src/account.css`, `tests/run.cjs`.
+
 ### Winning roadmap on `release/winning-roadmap` (2026-12-20)
 
 Branched from `feature/ai-health-infrastructure` (`5691d58`) with `feature/dynamic-planning-cloud` merged in. `backup/acer-health-engine` was not touched.
