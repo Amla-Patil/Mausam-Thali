@@ -2,6 +2,19 @@
 
 ## This branch
 
+### Task 6: regional foods and Festival Mode (2026-12-20)
+
+| File | What it does |
+| --- | --- |
+| `src/planning/regionalFoods.js` | Illustrative availability by region and season; `regionFoods()`, `applyRegion()` |
+| `src/planning/festivals.js` | Seven festival menus; `allowedFestivals()`, `applyFestival()` |
+| `src/planning/replan.js`, `optimizer.js` | Apply both to plain and optimized plans; `festival` trigger and regional reasons in diffs |
+| `aws/plan/index.js` | Accepts all seven festivals and `previous.festival` |
+| `aws/plan/sync.cjs`, `aws/plan/core/` | Include the two new modules |
+| `tests/planning-cloud.mjs` | Availability, festival, safety, diff and route cases |
+
+No shared files changed. The app UI still offers only Sankranti and Lohri and has no city selector.
+
 ### Task 5: budget and variety optimizer (2026-12-20)
 
 | File | What it does |
@@ -88,7 +101,7 @@ Not wired into the app or any Lambda yet. No shared files changed.
 
 2026-12-20, Windows, Node 26.14.0 (the README and Lambda runtime use Node 24).
 
-- `node tests/planning-cloud.mjs`: **pass**, 19 PASS lines (not part of `npm test` until merge).
+- `node tests/planning-cloud.mjs`: **pass**, 24 PASS lines (not part of `npm test` until merge).
 - `aws/plan/` copied on its own outside the repo loads and answers.
 - Live Open-Meteo call for all three cities: 7 days each with the new fields.
 - `npm test`: **pass**, exit 0, 9 PASS lines.

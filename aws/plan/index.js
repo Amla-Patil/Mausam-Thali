@@ -5,6 +5,7 @@ import { getCity } from "./core/src/planning/cities.js";
 import { getPrices } from "./core/src/planning/pricesAdapter.js";
 import { toSafety } from "./core/src/planning/safetyAdapter.js";
 import { makePlan, replan } from "./core/src/planning/replan.js";
+import { festivalMenus } from "./core/src/planning/festivals.js";
 
 const DIETS = ["Veg", "Eggs", "Non-veg"];
 const GOALS = [
@@ -35,9 +36,12 @@ const validPrices = (prices) =>
     ([n, p]) =>
       food(n) && Number.isFinite(p?.rate) && p.rate > 0 && p.rate < 10000,
   );
+const validFestival = (id) =>
+  id === undefined || id === "" || Object.hasOwn(festivalMenus, id);
 // The previous inputs, so the old plan is rebuilt here rather than trusted.
 const validPrevious = (x) =>
-  only(x, ["city", "days", "prices"]) &&
+  only(x, ["city", "days", "prices", "festival"]) &&
+  validFestival(x.festival) &&
   (x.city === undefined || getCity(x.city) !== null) &&
   validDays(x.days) &&
   (x.prices === undefined || validPrices(x.prices));
@@ -112,7 +116,7 @@ function valid(body) {
       (Array.isArray(options.ranges) &&
         [0, 6].includes(options.ranges.length) &&
         options.ranges.every((r) => Array.isArray(r) && r.length === 2))) &&
-    ["", "sankranti", "lohri"].includes(options.festival ?? "") &&
+    validFestival(options.festival) &&
     Number.isFinite(options.budget ?? 0) &&
     (options.prices === undefined || validPrices(options.prices)) &&
     assess(values, options.ranges).complete
@@ -148,9 +152,10 @@ async function plan(body, { evaluate = noClinicalRules, ...deps }) {
     ? replan({
         ...inputs,
         previous: body.previous,
-        current: { city, days, prices },
+        // The raw city: without one, no regional rules apply.
+        current: { city: profile.city, days, prices },
       })
-    : makePlan({ ...inputs, days, prices });
+    : makePlan({ ...inputs, city: profile.city, days, prices });
   if (!result.suppressed) return result;
   const reasons = evaluation?.reasons;
   return {

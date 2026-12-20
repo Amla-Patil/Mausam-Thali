@@ -2,6 +2,13 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { replan } from "../src/planning/replan.js";
 import { optimize, varietyPenalty } from "../src/planning/optimizer.js";
+import {
+  applyRegion,
+  regionFoods,
+  seasonOf,
+} from "../src/planning/regionalFoods.js";
+import { allowedFestivals, festivalMenus } from "../src/planning/festivals.js";
+import { makePlan } from "../src/planning/replan.js";
 import planSync from "../aws/plan/sync.cjs";
 import { route as planRoute } from "../aws/plan/index.js";
 import weatherLambda from "../aws/weather/index.js";
@@ -619,7 +626,10 @@ console.log("PASS · Price changes move costs and budget swaps");
 
 const moved = compare({ city: "Delhi", days: shift(0, { aqi: 200 }) }).diff;
 assert.deepEqual(types(moved), ["city", "aqi"]);
-assert.match(moved.changes[0].why, /After moving to Delhi/);
+assert.match(
+  moved.changes.find((c) => c.kind === "movement").why,
+  /After moving to Delhi/,
+);
 assert.equal(moved.snapshot.city, "Delhi");
 const tomorrow = calm.map((d, i) => ({ ...d, date: "2026-12-" + (21 + i) }));
 assert.deepEqual(types(compare({ days: tomorrow }).diff), ["date"]);
@@ -857,4 +867,188 @@ console.log("PASS · /plan diff is optional, validated and fits the body limit")
   console.log(
     "PASS · Price spikes re-select meals; /plan and diffs stay accurate",
   );
+}
+
+// Regional foods and Festival Mode
+{
+  assert.deepEqual(
+    ["2026-01-05", "2026-04-05", "2026-07-05", "2026-10-05", "soon"].map(
+      seasonOf,
+    ),
+    ["winter", "summer", "monsoon", "transitional", null],
+  );
+  const unavailable = (city, date) => regionFoods(city, date).unavailable;
+  assert.deepEqual(unavailable("Pune", "2026-12-20"), []);
+  assert.notDeepEqual(
+    unavailable("Mumbai", "2026-12-20"),
+    unavailable("Delhi", "2026-12-20"),
+  );
+  assert.notDeepEqual(
+    unavailable("Pune", "2026-07-20"),
+    unavailable("Pune", "2026-12-20"),
+  );
+  assert.equal(regionFoods("Nagpur", "2026-12-20"), null);
+
+  const inRange = [14, 30, 650, 70, 90, 3];
+  const make = (city, extra = {}) =>
+    makePlan({
+      profile,
+      values: inRange,
+      days: calm,
+      safety: clearSafety,
+      city,
+      ...extra,
+    });
+  const items = (plan) => plan.flatMap((d) => d.meals.flatMap((m) => m.items));
+  const core = buildPlan(profile, inRange, calm);
+  assert.deepEqual(make(undefined).plan, core);
+  assert.deepEqual(make("Pune").plan, core);
+  for (const city of ["Mumbai", "Delhi"]) {
+    const { plan, suppressed } = make(city);
+    assert.equal(suppressed, false);
+    assert.notDeepEqual(plan, core);
+    const missing = unavailable(city, "2026-12-20");
+    assert(!items(plan).some((n) => missing.includes(n)), city);
+    for (const m of plan.flatMap((d) => d.meals))
+      assert.equal(
+        m.cost,
+        m.costs.reduce((a, b) => a + b, 0),
+      );
+  }
+  // Substitution never introduces a blocked food; without one the original stays.
+  const blockedSafety = toSafety({
+    paused: false,
+    blocked: ["Bajra"],
+    holdMovement: false,
+  });
+  assert(
+    !items(make("Delhi", { safety: blockedSafety }).plan).includes("Bajra"),
+  );
+  const noSubstitute = applyRegion(core, {
+    city: "Delhi",
+    date: "2026-12-20",
+    banned: new Set(["Bajra", "Rice", "Jowar", "Oats"]),
+  });
+  assert.equal(noSubstitute.length, 7);
+  assert(items(noSubstitute).includes("Jowar"));
+  console.log("PASS · Regional and seasonal availability by city");
+
+  for (const [id, city] of Object.entries(cities)) {
+    assert(city.festivals.every((f) => Object.hasOwn(festivalMenus, f)));
+    for (const festival of Object.keys(festivalMenus)) {
+      const result = make(city.name, { options: { festival } });
+      const snack = result.plan[0].meals[2];
+      const offered = city.festivals.includes(festival);
+      assert.equal(result.festival.applied, offered, id + " " + festival);
+      assert.equal(snack.ruleId === "festival." + festival, offered);
+      if (offered) assert.deepEqual(snack.items, festivalMenus[festival].items);
+      else assert.match(result.festival.reason, /not a festival listed/);
+    }
+  }
+  // Same output as the core planner for the two original festivals.
+  for (const festival of ["sankranti", "lohri"])
+    assert.deepEqual(
+      make(undefined, { options: { festival } }).plan,
+      buildPlan(profile, inRange, calm, {}, { festival }),
+    );
+  assert.deepEqual(allowedFestivals("Nagpur"), []);
+  assert.equal(
+    make("Pune", { options: { festival: "__proto__" } }).festival.applied,
+    false,
+  );
+  assert(!("festival" in make("Pune")));
+  console.log("PASS · Each city offers only its own festivals");
+
+  const diwali = { festival: "diwali" };
+  for (const extra of [
+    { values: sample, options: diwali },
+    { options: { ...diwali, exclude: ["Besan"] } },
+    {
+      options: diwali,
+      safety: toSafety({
+        paused: false,
+        blocked: ["Almonds"],
+        holdMovement: false,
+      }),
+    },
+  ]) {
+    const result = make("Pune", extra);
+    assert.equal(result.festival.applied, false);
+    assert(!result.plan[0].meals[2].ruleId.startsWith("festival."));
+  }
+  for (const diet of ["Veg", "Eggs", "Non-veg"])
+    for (const m of Object.values(festivalMenus))
+      assert(m.items.every((n) => ["Veg", diet].includes(foods[n].diet)));
+  const paused = make("Pune", {
+    options: diwali,
+    safety: { safetyBlocked: true, blockedFoods: [] },
+  });
+  assert.deepEqual([paused.plan, "festival" in paused], [[], false]);
+  const tight = make("Delhi", { options: { festival: "holi", budget: 1 } });
+  assert.equal(tight.plan[0].meals[2].ruleId, "festival.holi");
+  assert(
+    !tight.optimization.swaps.some((s) => s.day === 0 && s.slot === "Snack"),
+  );
+  assert(
+    !items(tight.plan).some((n) =>
+      unavailable("Delhi", "2026-12-20").includes(n),
+    ),
+  );
+  console.log("PASS · Festival Mode never bypasses safety and stays locked");
+
+  const inputs = { values: inRange };
+  const switched = compare(
+    { city: "Delhi" },
+    {},
+    { ...inputs, profile: { ...profile, city: "Delhi" } },
+  ).diff;
+  assert.deepEqual(types(switched), ["city"]);
+  assert(switched.changes.length);
+  for (const c of switched.changes) {
+    assert.equal(c.trigger, "city");
+    assert.match(c.why, /less available in Delhi/);
+  }
+  const on = compare({}, { festival: "" }, { ...inputs, options: diwali }).diff;
+  assert.deepEqual(types(on), ["festival"]);
+  assert.equal(on.changes.length, 1);
+  assert.match(on.changes[0].why, /Festival Mode added Besan ladoo/);
+  const off = compare({}, { festival: "diwali" }, inputs).diff;
+  assert.match(off.changes[0].why, /no longer applies/);
+  assert.equal(off.snapshot.festival, "");
+  console.log("PASS · City switch and festival toggle explain their diffs");
+
+  const body = {
+    ...request,
+    values: inRange,
+    days: calm,
+    profile: { ...profile, city: "Delhi" },
+    options: { festival: "lohri" },
+  };
+  const delhi = (await post(body)).data;
+  assert.equal(delhi.festival.applied, true);
+  assert.equal(delhi.plan[0].meals[2].ruleId, "festival.lohri");
+  const pune = (await post({ ...body, profile })).data;
+  assert.equal(pune.festival.applied, false);
+  const legacy = (
+    await post({ ...body, profile: { diet: "Veg", goal: "General health" } })
+  ).data;
+  assert.equal(legacy.festival.applied, true);
+  const toggled = (
+    await post({ ...body, previous: { days: calm, festival: "" } })
+  ).data;
+  assert.equal(toggled.diff.changes[0].trigger, "festival");
+  for (const bad of [
+    { ...body, options: { festival: "xmas" } },
+    { ...body, options: { festival: "__proto__" } },
+    { ...body, previous: { days: calm, festival: "xmas" } },
+  ])
+    assert.equal((await post(bad)).statusCode, 400);
+  const held = (
+    await post({
+      ...body,
+      profile: { ...body.profile, health: { allergies: ["sesame"] } },
+    })
+  ).data;
+  assert(held.suppressed && !("festival" in held));
+  console.log("PASS · /plan regional and festival cases");
 }

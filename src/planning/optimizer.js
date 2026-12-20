@@ -38,6 +38,7 @@ export function optimize({
   swaps = {},
   options = {},
   prices = {},
+  adjust = (plan) => plan,
 }) {
   const budget = options.budget;
   const build = (k) =>
@@ -48,7 +49,10 @@ export function optimize({
       { ...Object.fromEntries(ids.map((id) => [id, k])), ...swaps },
       { ...options, prices, budget: 0 },
     );
-  const plans = [0, 1, 2].map(build);
+  const plans = [0, 1, 2].map((k) => {
+    const plan = build(k);
+    return plan.length ? adjust(plan) : plan;
+  });
   if (!plans[0].length) return { plan: [], optimization: null };
   const flat = (plan) => plan.flatMap((d) => d.meals);
   const candidates = plans.filter((p) => p.length).map(flat);

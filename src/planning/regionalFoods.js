@@ -1,0 +1,127 @@
+// Regional and seasonal availability of catalogue foods.
+// ILLUSTRATIVE ESTIMATES, not sourced market data. Replace before any real use.
+import { foods } from "../data.js";
+import { gramsFor } from "../mealRules.js";
+import { getCity } from "./cities.js";
+
+// What is hard to get, by region and season. Everything unlisted counts as available.
+const out = {
+  "maharashtra-inland": {
+    winter: [],
+    summer: ["Peas", "Cauliflower", "Radish", "Guava", "Amla", "Orange"],
+    monsoon: ["Spinach", "Peas", "Cauliflower", "Orange", "Amla"],
+    transitional: ["Peas"],
+  },
+  "maharashtra-coast": {
+    winter: ["Radish", "Bajra"],
+    summer: ["Peas", "Cauliflower", "Radish", "Guava", "Amla", "Bajra"],
+    monsoon: ["Spinach", "Methi", "Peas", "Cauliflower", "Orange", "Amla"],
+    transitional: ["Radish"],
+  },
+  north: {
+    winter: ["Cucumber", "Mint", "Corn", "Pomegranate", "Jowar", "Ragi"],
+    summer: [
+      "Peas",
+      "Cauliflower",
+      "Radish",
+      "Amla",
+      "Guava",
+      "Orange",
+      "Bajra",
+      "Ragi",
+    ],
+    monsoon: ["Peas", "Cauliflower", "Radish", "Spinach", "Amla", "Ragi"],
+    transitional: ["Peas", "Ragi"],
+  },
+};
+
+// Stand-ins in order of preference. All are vegetarian.
+const substitutes = {
+  Amla: ["Lemon", "Banana", "Pomegranate"],
+  Bajra: ["Jowar", "Ragi", "Rice"],
+  Cauliflower: ["Cabbage", "Carrot"],
+  Corn: ["Peas", "Carrot"],
+  Cucumber: ["Carrot", "Tomato"],
+  Guava: ["Banana", "Pomegranate", "Orange"],
+  Jowar: ["Bajra", "Rice"],
+  Methi: ["Spinach", "Beetroot", "Cabbage"],
+  Mint: ["Tomato", "Lemon"],
+  Orange: ["Banana", "Pomegranate", "Guava"],
+  Peas: ["Carrot", "Beetroot", "Cabbage"],
+  Pomegranate: ["Banana", "Orange", "Guava"],
+  Radish: ["Carrot", "Beetroot"],
+  Ragi: ["Bajra", "Jowar", "Oats"],
+  Spinach: ["Methi", "Beetroot", "Cabbage"],
+};
+
+export function seasonOf(date) {
+  const month = Number(/^\d{4}-(\d{2})-\d{2}$/.exec(date ?? "")?.[1]);
+  if (!(month >= 1 && month <= 12)) return null;
+  if (month >= 11 || month <= 2) return "winter";
+  if (month <= 5) return "summer";
+  return month <= 9 ? "monsoon" : "transitional";
+}
+
+export function regionFoods(city, date) {
+  const region = getCity(city)?.region,
+    season = seasonOf(date);
+  if (!region || !season) return null;
+  const unavailable = out[region][season];
+  return {
+    region,
+    season,
+    unavailable,
+    available: Object.keys(foods).filter((n) => !unavailable.includes(n)),
+  };
+}
+
+// A preference, not a safety rule: without a safe substitute the ingredient stays.
+export function applyRegion(plan, { city, date, banned, prices = {} }) {
+  const local = regionFoods(city, date);
+  if (!local?.unavailable.length) return plan;
+  const missing = new Set(local.unavailable),
+    name = getCity(city).name;
+  return plan.map((day) => ({
+    ...day,
+    meals: day.meals.map((meal) => {
+      const items = [...meal.items],
+        notes = [];
+      let title = meal.name;
+      items.forEach((item, i) => {
+        if (!missing.has(item)) return;
+        const pick = substitutes[item]?.find(
+          (n) => !missing.has(n) && !banned.has(n) && !items.includes(n),
+        );
+        if (!pick) return;
+        items[i] = pick;
+        title = title.replace(new RegExp(item, "gi"), (found) =>
+          found[0] === found[0].toUpperCase() ? pick : pick.toLowerCase(),
+        );
+        notes.push(
+          pick +
+            " replaces " +
+            item +
+            ", which is less available in " +
+            name +
+            " in " +
+            local.season +
+            ".",
+        );
+      });
+      if (!notes.length) return meal;
+      const costs = items.map((n) =>
+        Math.ceil(((prices[n]?.rate ?? foods[n].price) * gramsFor(n)) / 1000),
+      );
+      return {
+        ...meal,
+        name: title,
+        items,
+        costs,
+        cost: costs.reduce((a, b) => a + b, 0),
+        regional: notes.join(" "),
+        why: meal.why + " " + notes.join(" "),
+        ruleId: meal.ruleId.startsWith("menu.") ? "region.season" : meal.ruleId,
+      };
+    }),
+  }));
+}

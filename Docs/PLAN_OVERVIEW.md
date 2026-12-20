@@ -72,6 +72,13 @@ Response: `{ "plan": [], "suppressed": false, "review": [] }` (`review` only whe
 - Safety is computed server-side. Until merge, sending any `profile.health` restriction suppresses the plan.
 - `options.prices` is validated, then ignored. The server uses `PRICES_API_URL` or catalogue estimates, so a client holding other prices will see a different plan.
 
+#### City, season and Festival Mode
+
+- Without `profile.city` there are no regional rules, and `sankranti` and `lohri` both work, as on `main`.
+- With a city, produce and grains that are out of season there are replaced, using the first forecast day's date (winter Nov-Feb, summer Mar-May, monsoon Jun-Sep, transitional Oct). Changed meals carry `regional` with the reason. **The availability table in `src/planning/regionalFoods.js` is an illustrative estimate, not market data.**
+- `options.festival`: `sankranti`, `gudi-padwa`, `ganesh-chaturthi`, `diwali`, `navratri`, `lohri`, `holi`. Unknown id: 400. The response gains `festival: { id, name, applied, reason, day, slot }`.
+- A festival replaces today's snack only. It is skipped (`applied: false`) if the city does not list it, any report value is out of range, or an item is excluded or blocked.
+
 #### Weekly budget
 
 `options.budget` (rupees for the week, above 0) runs the budget and variety optimizer, and the response gains `optimization`:
@@ -93,20 +100,20 @@ Response: `{ "plan": [], "suppressed": false, "review": [] }` (`review` only whe
 Send the inputs behind the plan the user last saw:
 
 ```json
-{ "previous": { "city": "Pune", "days": ["7 weather days"], "prices": {} } }
+{ "previous": { "city": "Pune", "days": ["7 weather days"], "prices": {}, "festival": "" } }
 ```
 
-`city` omitted means unchanged; `prices` omitted means prices are not compared. The server rebuilds the old plan with the current profile, values, swaps and options. The response then also has `diff`:
+`city` or `festival` omitted means unchanged; `prices` omitted means prices are not compared. The server rebuilds the old plan with the current profile, values, swaps and options. The response then also has `diff`:
 
 ```json
 { "changed": true, "costDelta": 0, "summary": "0 meal, 1 movement and 0 cost-only changes. ...",
   "triggers": [ { "type": "aqi", "day": 0, "message": "AQI rose to 180, above the indoor limit" } ],
   "changes": [ { "kind": "movement", "day": 0, "slot": "Move", "from": "Winter walk",
                  "to": "Indoor stroll", "trigger": "aqi", "why": "AQI rose to 180, above the indoor limit" } ],
-  "snapshot": { "city": "Pune", "prices": {} } }
+  "snapshot": { "city": "Pune", "festival": "", "prices": {} } }
 ```
 
-- Trigger types: `city`, `date`, `aqi`, `weather`, `price`. A trigger can appear with no change.
+- Trigger types: `city`, `festival`, `date`, `aqi`, `weather`, `price`. A trigger can appear with no change.
 - `kind`: `meal`, `movement` or `cost` (same dish, new price). `meal` and `cost` carry `costFrom` and `costTo`.
 - Store `snapshot` and send it back as `previous` next time, with the `days` used.
 - Changes to report values, profile, swaps or options are not compared.

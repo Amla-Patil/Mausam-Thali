@@ -1,10 +1,12 @@
 // Re-plan on live changes and explain the difference. Pure: the caller fetches weather, prices and safety.
-import { buildPlan, classifyWeather } from "../planner.js";
+import { assess, buildPlan, classifyWeather } from "../planner.js";
 import { diffPlans } from "../adapt.js";
 import { foods } from "../data.js";
 import { gramsFor } from "../mealRules.js";
 import { getCity } from "./cities.js";
 import { optimize } from "./optimizer.js";
+import { applyRegion } from "./regionalFoods.js";
+import { applyFestival, festivalMenus } from "./festivals.js";
 
 const paused = [
   "Movement paused",
@@ -24,20 +26,58 @@ export function makePlan({
   options = {},
   prices = {},
   safety,
+  city,
 }) {
   if (safety?.safetyBlocked !== false || !Array.isArray(safety.blockedFoods))
     return suppressedPlan;
   const blocked = new Set(safety.blockedFoods);
   const safe = {
     ...options,
+    // Festivals are applied here, so the core planner gets none.
+    festival: "",
     prices,
     exclude: [...(options.exclude ?? []), ...blocked],
   };
+  const report = assess(values, options.ranges);
+  const banned = new Set(safe.exclude);
+  let festival;
+  // Regional availability, then the festival treat. Also applied to every optimizer candidate.
+  function adjust(plan) {
+    const local = applyRegion(plan, {
+      city,
+      date: days[0]?.date,
+      banned,
+      prices,
+    });
+    if (!options.festival) return local;
+    const treat = applyFestival(local, {
+      id: options.festival,
+      city,
+      flagged: report.flagged.length > 0,
+      banned,
+      diet: profile.diet,
+      prices,
+    });
+    festival = treat.festival;
+    return treat.plan;
+  }
+  function core() {
+    const plan = buildPlan(profile, values, days, swaps, safe);
+    return plan.length ? adjust(plan) : plan;
+  }
   // A weekly budget switches to the optimizer. Otherwise the core plan as is.
   const { plan, optimization } =
     safe.budget > 0
-      ? optimize({ profile, values, days, swaps, options: safe, prices })
-      : { plan: buildPlan(profile, values, days, swaps, safe) };
+      ? optimize({
+          profile,
+          values,
+          days,
+          swaps,
+          options: safe,
+          prices,
+          adjust,
+        })
+      : { plan: core() };
   if (
     !plan.length ||
     plan.some((d) => d.meals.some((m) => m.items.some((n) => blocked.has(n))))
@@ -45,7 +85,12 @@ export function makePlan({
     return suppressedPlan;
   if (safety.holdMovement !== false)
     for (const day of plan) day.routine = [...paused];
-  return { plan, suppressed: false, ...(optimization && { optimization }) };
+  return {
+    plan,
+    suppressed: false,
+    ...(festival && { festival }),
+    ...(optimization && { optimization }),
+  };
 }
 
 const rate = (prices, n) => prices[n]?.rate ?? foods[n].price;
@@ -109,8 +154,20 @@ export function replan({
   // Without a price snapshot there is nothing to compare prices against.
   const oldPrices = previous.prices ?? prices;
   const shared = { profile, values, swaps, options, safety };
-  const next = makePlan({ ...shared, days: current.days, prices });
-  const snapshot = { city, prices };
+  const next = makePlan({
+    ...shared,
+    city: current.city,
+    days: current.days,
+    prices,
+  });
+  const festival = options?.festival ?? "";
+  const oldFestival = previous.festival ?? festival;
+  // The raw city: an app that sends none must keep getting none back.
+  const snapshot = {
+    city: getCity(current.city)?.name,
+    festival,
+    prices,
+  };
   const none = (summary) => ({
     ...next,
     diff: {
@@ -124,7 +181,13 @@ export function replan({
   });
   if (next.suppressed)
     return none("Planning is paused, so there is nothing to compare.");
-  const old = makePlan({ ...shared, days: previous.days, prices: oldPrices });
+  const old = makePlan({
+    ...shared,
+    options: { ...options, festival: oldFestival },
+    city: previous.city ?? current.city,
+    days: previous.days,
+    prices: oldPrices,
+  });
   if (old.suppressed) return none("There is no previous plan to compare.");
 
   const triggers = [];
@@ -132,6 +195,14 @@ export function replan({
     triggers.push({
       type: "city",
       message: "City changed from " + before + " to " + city,
+    });
+  if (oldFestival !== festival)
+    triggers.push({
+      type: "festival",
+      message: festival
+        ? "Festival Mode is on for " +
+          (festivalMenus[festival]?.label ?? festival)
+        : "Festival Mode is off",
     });
   if (previous.days[0].date !== current.days[0].date)
     triggers.push({
@@ -183,7 +254,24 @@ export function replan({
   function mealCause(i, j) {
     const a = old.plan[i].meals[j],
       b = next.plan[i].meals[j];
+    const festive = (m) => m.ruleId.startsWith("festival.");
+    if (a.name !== b.name && (festive(a) || festive(b))) {
+      const t = find("festival") ?? find("city") ?? find("date");
+      return {
+        trigger: t?.type ?? "festival",
+        why: festive(b)
+          ? "Festival Mode added " + b.name
+          : a.name + " was a festival treat and no longer applies",
+      };
+    }
     if (a.mode !== b.mode) return cause(find("weather", i));
+    if (a.regional !== b.regional) {
+      const t = find("city") ?? find("date");
+      return {
+        trigger: t?.type ?? "plan",
+        why: b.regional ?? "Regional restrictions no longer apply in " + city,
+      };
+    }
     const item = [...a.items, ...b.items].find((n) => priced.has(n));
     if (item) return cause({ type: "price", message: priced.get(item) });
     if (priced.size && [a, b].some((m) => /^(budget|variety)\./.test(m.ruleId)))
