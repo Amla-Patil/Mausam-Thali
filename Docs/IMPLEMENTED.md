@@ -190,3 +190,7 @@ Not wired into the app or any Lambda yet. No shared files changed.
 - `npm test`: **pass**, exit 0, 9 PASS lines.
 
 Not run: Python browser tests (`tests/*.py`), any AWS deployment, the DynamoDB adapter. `aws/planning-cloud.yaml` is not validated: `sam`, `cfn-lint` and `aws` are not installed here.
+
+## Architecture document (2026-12-20)
+
+`Docs/ARCHITECTURE.md` added and linked from `README.md`. `README.md` and `SUBMISSION.md` no longer say the main stack is undeployed. Documentation only; nothing redeployed.

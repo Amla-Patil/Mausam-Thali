@@ -25,7 +25,7 @@ The 3-city planner is at `/#planner`. The main app (lab report, plan studio, ass
 
 ## Architecture
 
-Two SAM stacks. The planning stack is deployed in ap-south-1; the main app stack is not.
+Two SAM stacks, both deployed in ap-south-1. Full workflows, AWS topology, endpoints, data boundaries and cost guardrails: [`Docs/ARCHITECTURE.md`](Docs/ARCHITECTURE.md).
 
 ```mermaid
 flowchart LR
@@ -116,7 +116,7 @@ Set `VITE_PLAN_API_BASE` to the planning stack's `ApiBase` before building the s
 
 ## Honest limitations
 
-- **No real Nova Lite answer has been confirmed**; the live log above shows the fallback. The main app stack (accounts, assistant, report processing) is not deployed. When the model is not enabled, throttled, slow or wrong, the deterministic rules answer and the response says `fallback-rules` or `rules`.
+- **No real Nova Lite answer has been confirmed**; the live log above shows the fallback. The main app stack is deployed; a full sign-up, the cloud assistant and cloud report processing have not been verified. When the model is not enabled, throttled, slow or wrong, the deterministic rules answer and the response says `fallback-rules` or `rules`.
 - Nova Lite runs in us-east-1, so model requests are processed outside India. Responses still label its answers `nova-2-lite`.
 - The planner views use demo inputs and one "health restriction" checkbox, not the main app's report and health screens. The checkbox pauses the plan.
 - Undo goes back one step within a city. Locks and undo are not saved across a reload.
