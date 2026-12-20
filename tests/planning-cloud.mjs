@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { replan } from "../src/planning/replan.js";
 import planSync from "../aws/plan/sync.cjs";
 import { route as planRoute } from "../aws/plan/index.js";
 import weatherLambda from "../aws/weather/index.js";
@@ -528,3 +529,175 @@ for (const part of [
   "PRICES_API_URL",
 ])
   assert(read("aws/planning-cloud.yaml").includes(part), part);
+
+// Re-planning
+const calm = week.map((d, i) => ({
+  ...d,
+  date: "2026-12-" + (20 + i),
+  temp: 20,
+  aqi: 60,
+  code: 0,
+  hours: d.hours.map(() => ({ temp: 20, code: 0, aqi: 60, rainfall: 0 })),
+}));
+// Change one day, both its headline reading and every hour.
+const shift = (index, reading) =>
+  calm.map((d, i) =>
+    i === index
+      ? {
+          ...d,
+          ...reading,
+          hours: d.hours.map((h) => ({ ...h, ...reading })),
+        }
+      : d,
+  );
+const clearSafety = toSafety(mockEvaluation());
+const compare = (current, previous = {}, extra = {}) =>
+  replan({
+    profile,
+    values: sample,
+    swaps: {},
+    options: {},
+    safety: clearSafety,
+    previous: { city: "Pune", days: calm, prices: {}, ...previous },
+    current: { city: "Pune", days: calm, prices: {}, ...current },
+    ...extra,
+  });
+const types = (diff) => [...new Set(diff.triggers.map((x) => x.type))];
+
+const same = compare({}).diff;
+assert.deepEqual(
+  [same.changed, same.triggers, same.changes, same.costDelta, same.summary],
+  [false, [], [], 0, "No change to your plan."],
+);
+assert.deepEqual(compare({ days: shift(0, { aqi: 90 }) }).diff.triggers, []);
+console.log("PASS · Unchanged inputs are a no-op");
+
+const smog = compare({ days: shift(0, { aqi: 180 }) });
+assert.deepEqual(types(smog.diff), ["aqi"]);
+assert.equal(smog.diff.changes.length, 1);
+const [move] = smog.diff.changes;
+assert.deepEqual(
+  [move.kind, move.day, move.from, move.trigger],
+  ["movement", 0, "Winter walk", "aqi"],
+);
+assert.match(move.why, /AQI rose to 180/);
+assert.match(smog.plan[0].routine[2], /Indoor/);
+const blind = compare({ days: shift(0, { aqi: null }) }).diff;
+assert.match(blind.changes[0].why, /unavailable/);
+const rainy = compare({ days: shift(0, { code: 61, rainfall: 3 }) }).diff;
+assert.deepEqual(types(rainy), ["weather"]);
+assert(rainy.changes.some((c) => c.kind === "meal" && /rain/i.test(c.why)));
+assert(rainy.changes.some((c) => c.kind === "movement"));
+const warmer = compare({ days: shift(2, { temp: 25 }) }).diff;
+assert.match(warmer.triggers[0].message, /20°C to 25°C/);
+assert.equal(warmer.changed, false);
+console.log("PASS · AQI, rain and temperature triggers with reasons");
+
+const dear = { Guava: { rate: 900 }, Orange: { rate: 900 } };
+const costly = compare({ prices: dear }).diff;
+assert.deepEqual(types(costly), ["price"]);
+assert(costly.costDelta > 0);
+assert(costly.changes.length);
+for (const c of costly.changes) {
+  assert.equal(c.kind, "cost");
+  assert(c.costTo > c.costFrom);
+  assert.match(c.why, /price rose from/);
+}
+assert.match(costly.summary, /higher/);
+const budget = local.reduce(
+  (sum, d) => sum + d.meals.reduce((n, m) => n + m.cost, 0),
+  0,
+);
+const swapped = compare({ prices: dear }, {}, { options: { budget } }).diff;
+assert(swapped.changes.some((c) => c.kind === "meal" && c.trigger === "price"));
+assert.deepEqual(
+  compare({ prices: dear }, { prices: undefined }).diff.triggers,
+  [],
+);
+console.log("PASS · Price changes move costs and budget swaps");
+
+const moved = compare({ city: "Delhi", days: shift(0, { aqi: 200 }) }).diff;
+assert.deepEqual(types(moved), ["city", "aqi"]);
+assert.match(moved.changes[0].why, /After moving to Delhi/);
+assert.equal(moved.snapshot.city, "Delhi");
+const tomorrow = calm.map((d, i) => ({ ...d, date: "2026-12-" + (21 + i) }));
+assert.deepEqual(types(compare({ days: tomorrow }).diff), ["date"]);
+for (const safety of [
+  { safetyBlocked: true, blockedFoods: [], holdMovement: false },
+  undefined,
+]) {
+  const result = compare({ days: shift(0, { aqi: 200 }) }, {}, { safety });
+  assert.deepEqual(
+    [result.plan, result.suppressed, result.diff.changed],
+    [[], true, false],
+  );
+  assert.deepEqual(result.diff.changes, []);
+}
+console.log("PASS · City switch, date roll and suppressed plans");
+
+const before = { city: "Pune", days: calm };
+const current = { ...request, days: shift(0, { aqi: 180 }) };
+const plainResponse = (await post(current)).data;
+assert.deepEqual(Object.keys(plainResponse), ["plan", "suppressed"]);
+const withDiff = (await post({ ...current, previous: before })).data;
+assert.deepEqual(withDiff.plan, plainResponse.plan);
+assert.equal(withDiff.diff.changes[0].trigger, "aqi");
+// The snapshot can be sent straight back.
+const feedRequest = async () => reply(mockPrices(now))();
+const firstPriced = (
+  await post(
+    { ...current, previous: before },
+    { pricesUrl: base, request: feedRequest },
+  )
+).data;
+const second = (
+  await post(
+    {
+      ...current,
+      previous: { days: current.days, ...firstPriced.diff.snapshot },
+    },
+    { pricesUrl: base, request: feedRequest },
+  )
+).data;
+assert.deepEqual(second.diff.triggers, []);
+const held = (
+  await post({
+    ...current,
+    previous: before,
+    profile: { ...profile, health: { allergies: ["peanut"] } },
+  })
+).data;
+assert.equal(held.suppressed, true);
+assert.equal(held.diff.changed, false);
+assert(held.review.length);
+for (const previous of [
+  null,
+  [],
+  {},
+  { days: calm.slice(1) },
+  { days: calm, city: "Nagpur" },
+  { days: calm, prices: { Caviar: { rate: 1 } } },
+  { days: calm, prices: { Rice: { rate: "1" } } },
+  { days: calm, plan: [] },
+])
+  assert.equal(
+    (await post({ ...current, previous })).statusCode,
+    400,
+    JSON.stringify(previous),
+  );
+// Two real-shaped weeks plus a full price snapshot stay under the body limit.
+const real = (await forecast(morning, feeds(morning).request)).days;
+const big = {
+  ...request,
+  days: real,
+  previous: {
+    city: "Mumbai",
+    days: real,
+    prices: Object.fromEntries(
+      Object.keys(foods).map((n) => [n, mockPrices(now).prices.Tomato]),
+    ),
+  },
+};
+assert(JSON.stringify(big).length < 64000, String(JSON.stringify(big).length));
+assert.equal((await post(big)).statusCode, 200);
+console.log("PASS · /plan diff is optional, validated and fits the body limit");

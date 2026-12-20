@@ -1,0 +1,248 @@
+// Re-plan on live changes and explain the difference. Pure: the caller fetches weather, prices and safety.
+import { buildPlan, classifyWeather } from "../planner.js";
+import { diffPlans } from "../adapt.js";
+import { foods } from "../data.js";
+import { gramsFor } from "../mealRules.js";
+import { getCity } from "./cities.js";
+
+const paused = [
+  "Movement paused",
+  0,
+  "Review",
+  "Paused",
+  "Ask a clinician or physiotherapist about your limitations.",
+];
+const suppressedPlan = { plan: [], suppressed: true };
+
+// Fails closed: anything but an explicit "not blocked" suppresses the plan.
+export function makePlan({
+  profile,
+  values,
+  days,
+  swaps = {},
+  options = {},
+  prices = {},
+  safety,
+}) {
+  if (safety?.safetyBlocked !== false || !Array.isArray(safety.blockedFoods))
+    return suppressedPlan;
+  const blocked = new Set(safety.blockedFoods);
+  const plan = buildPlan(profile, values, days, swaps, {
+    ...options,
+    prices,
+    exclude: [...(options.exclude ?? []), ...blocked],
+  });
+  if (
+    !plan.length ||
+    plan.some((d) => d.meals.some((m) => m.items.some((n) => blocked.has(n))))
+  )
+    return suppressedPlan;
+  if (safety.holdMovement !== false)
+    for (const day of plan) day.routine = [...paused];
+  return { plan, suppressed: false };
+}
+
+const rate = (prices, n) => prices[n]?.rate ?? foods[n].price;
+const itemCost = (prices, n) =>
+  Math.ceil((rate(prices, n) * gramsFor(n)) / 1000);
+const band = (aqi) => (aqi === null ? "none" : aqi > 100 ? "high" : "ok");
+const wet = (day) =>
+  (day.hours ?? []).reduce(
+    (sum, h) => sum + (Number.isFinite(h?.rainfall) ? h.rainfall : 0),
+    0,
+  ) >= 1;
+
+function aqiMessage(before, after) {
+  if (after === null) return "AQI became unavailable";
+  if (after > 100) return "AQI rose to " + after + ", above the indoor limit";
+  return before === null
+    ? "AQI is available again at " + after
+    : "AQI fell to " + after + ", back within the indoor limit";
+}
+
+// Days are compared by position, which is how the planner reads them.
+function dayTriggers(a, b, oldMeals, newMeals, day) {
+  const x = classifyWeather(a),
+    y = classifyWeather(b),
+    found = [],
+    parts = [];
+  if (band(x.aqi) !== band(y.aqi))
+    found.push({ type: "aqi", day, message: aqiMessage(x.aqi, y.aqi) });
+  if (x.condition !== y.condition)
+    parts.push("weather changed from " + x.condition + " to " + y.condition);
+  if (x.chilly !== y.chilly)
+    parts.push(y.chilly ? "it turned chilly" : "it is no longer chilly");
+  if (Math.abs(x.temp - y.temp) >= 5)
+    parts.push("temperature moved from " + x.temp + "°C to " + y.temp + "°C");
+  if (wet(a) !== wet(b))
+    parts.push(wet(b) ? "rain is now expected" : "rain is no longer expected");
+  newMeals.forEach((m, j) => {
+    const old = oldMeals[j];
+    if (old.mode !== m.mode)
+      parts.push(
+        m.key + " weather changed from " + old.weather + " to " + m.weather,
+      );
+  });
+  if (parts.length)
+    found.push({ type: "weather", day, message: parts.join("; ") });
+  return found;
+}
+
+export function replan({
+  profile,
+  values,
+  swaps,
+  options,
+  safety,
+  previous,
+  current,
+}) {
+  const city = getCity(current.city ?? "pune")?.name;
+  const before = getCity(previous.city)?.name ?? city;
+  const prices = current.prices ?? {};
+  // Without a price snapshot there is nothing to compare prices against.
+  const oldPrices = previous.prices ?? prices;
+  const shared = { profile, values, swaps, options, safety };
+  const next = makePlan({ ...shared, days: current.days, prices });
+  const snapshot = { city, prices };
+  const none = (summary) => ({
+    ...next,
+    diff: {
+      changed: false,
+      triggers: [],
+      summary,
+      changes: [],
+      costDelta: 0,
+      snapshot,
+    },
+  });
+  if (next.suppressed)
+    return none("Planning is paused, so there is nothing to compare.");
+  const old = makePlan({ ...shared, days: previous.days, prices: oldPrices });
+  if (old.suppressed) return none("There is no previous plan to compare.");
+
+  const triggers = [];
+  if (before !== city)
+    triggers.push({
+      type: "city",
+      message: "City changed from " + before + " to " + city,
+    });
+  if (previous.days[0].date !== current.days[0].date)
+    triggers.push({
+      type: "date",
+      message: "The forecast week has moved on",
+    });
+  current.days.forEach((d, i) =>
+    triggers.push(
+      ...dayTriggers(
+        previous.days[i],
+        d,
+        old.plan[i].meals,
+        next.plan[i].meals,
+        i,
+      ),
+    ),
+  );
+  const planned = new Set(
+    [...old.plan, ...next.plan].flatMap((d) => d.meals.flatMap((m) => m.items)),
+  );
+  const priced = new Map();
+  for (const n of planned)
+    if (itemCost(oldPrices, n) !== itemCost(prices, n)) {
+      const message =
+        n +
+        " price " +
+        (rate(prices, n) > rate(oldPrices, n) ? "rose" : "fell") +
+        " from ₹" +
+        rate(oldPrices, n) +
+        " to ₹" +
+        rate(prices, n) +
+        "/kg";
+      priced.set(n, message);
+      triggers.push({ type: "price", message });
+    }
+
+  const find = (type, day) =>
+    triggers.find(
+      (t) => t.type === type && (day === undefined || t.day === day),
+    );
+  const moved = (t) =>
+    before !== city && ["aqi", "weather"].includes(t.type)
+      ? "After moving to " + city + ": " + t.message
+      : t.message;
+  const cause = (t) =>
+    t
+      ? { trigger: t.type, why: moved(t) }
+      : { trigger: "plan", why: "Rebalanced for your budget or preferences" };
+  function mealCause(i, j) {
+    const a = old.plan[i].meals[j],
+      b = next.plan[i].meals[j];
+    if (a.mode !== b.mode) return cause(find("weather", i));
+    const item = [...a.items, ...b.items].find((n) => priced.has(n));
+    if (item) return cause({ type: "price", message: priced.get(item) });
+    if (priced.size && [a, b].some((m) => m.ruleId === "budget.lower"))
+      return cause({
+        type: "price",
+        message: "Swapped for your budget after price changes",
+      });
+    return cause(find("city") ?? find("date"));
+  }
+
+  const diff = diffPlans(old.plan, next.plan);
+  const changes = [];
+  next.plan.forEach((d, i) => {
+    d.meals.forEach((m, j) => {
+      const was = old.plan[i].meals[j];
+      const swapped = diff.changes.some((c) => c.day === i && c.slot === m.key);
+      if (!swapped && was.cost === m.cost) return;
+      changes.push({
+        kind: swapped ? "meal" : "cost",
+        day: i,
+        slot: m.key,
+        from: was.name,
+        to: m.name,
+        costFrom: was.cost,
+        costTo: m.cost,
+        ...mealCause(i, j),
+      });
+    });
+  });
+  for (const { day, slot, from, to } of diff.movement)
+    changes.push({
+      kind: "movement",
+      day,
+      slot,
+      from,
+      to,
+      ...cause(
+        find("aqi", day) ??
+          find("weather", day) ??
+          find("city") ??
+          find("date"),
+      ),
+    });
+
+  const count = (kind) => changes.filter((c) => c.kind === kind).length;
+  const summary = changes.length
+    ? count("meal") +
+      " meal, " +
+      count("movement") +
+      " movement and " +
+      count("cost") +
+      " cost-only changes. Weekly food cost " +
+      (diff.delta
+        ? "₹" + Math.abs(diff.delta) + (diff.delta > 0 ? " higher." : " lower.")
+        : "unchanged.")
+    : "No change to your plan.";
+  return {
+    ...next,
+    diff: {
+      changed: changes.length > 0,
+      triggers,
+      summary,
+      changes,
+      costDelta: diff.delta,
+      snapshot,
+    },
+  };
+}

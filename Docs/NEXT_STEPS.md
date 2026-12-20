@@ -5,7 +5,7 @@
 - [x] 1. Adapters, mocks and test harness (`src/planning/`, `tests/planning-cloud.mjs`)
 - [x] 2. City support, 30 min refresh, stale fallback (`aws/weather/`; copy `src/planning/cities.js` in, as the Lambda packages only its own folder)
 - [x] 3. `/plan` Lambda and standalone stack (`aws/plan/`, `aws/planning-cloud.yaml`)
-- [ ] 4. Re-plan on weather, AQI or price change, with "what changed"
+- [x] 4. Re-plan on weather, AQI or price change, with "what changed"
 - [ ] 5. Cost and variety optimizer
 - [ ] 6. Regional and seasonal foods, regional festivals
 - [ ] 7. Pantry substitution (Bedrock with rules fallback) and quantity management

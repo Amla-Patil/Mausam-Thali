@@ -2,6 +2,17 @@
 
 ## This branch
 
+### Task 4: re-planning and "what changed" (2026-12-20)
+
+| File | What it does |
+| --- | --- |
+| `src/planning/replan.js` | `makePlan()` (moved from the Lambda) and `replan()`: triggers, reasons and cost changes on top of `diffPlans` |
+| `aws/plan/index.js` | Optional `previous` in the request, `diff` in the response |
+| `aws/plan/sync.cjs`, `aws/plan/core/` | Include `replan.js` |
+| `tests/planning-cloud.mjs` | No-op, AQI, rain, temperature, price, city, date, suppressed and route cases |
+
+No shared files changed. The app's "What changed?" panel still uses `diffPlans` in the browser.
+
 ### Task 3: standalone `/plan` Lambda (2026-12-20)
 
 | File | What it does |
@@ -66,7 +77,7 @@ Not wired into the app or any Lambda yet. No shared files changed.
 
 2026-12-20, Windows, Node 26.14.0 (the README and Lambda runtime use Node 24).
 
-- `node tests/planning-cloud.mjs`: **pass**, 10 PASS lines (not part of `npm test` until merge).
+- `node tests/planning-cloud.mjs`: **pass**, 15 PASS lines (not part of `npm test` until merge).
 - `aws/plan/` copied on its own outside the repo loads and answers.
 - Live Open-Meteo call for all three cities: 7 days each with the new fields.
 - `npm test`: **pass**, exit 0, 9 PASS lines.

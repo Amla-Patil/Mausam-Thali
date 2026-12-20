@@ -72,6 +72,30 @@ Response: `{ "plan": [], "suppressed": false, "review": [] }` (`review` only whe
 - Safety is computed server-side. Until merge, sending any `profile.health` restriction suppresses the plan.
 - `options.prices` is validated, then ignored. The server uses `PRICES_API_URL` or catalogue estimates, so a client holding other prices will see a different plan.
 
+#### Optional re-plan comparison
+
+Send the inputs behind the plan the user last saw:
+
+```json
+{ "previous": { "city": "Pune", "days": ["7 weather days"], "prices": {} } }
+```
+
+`city` omitted means unchanged; `prices` omitted means prices are not compared. The server rebuilds the old plan with the current profile, values, swaps and options. The response then also has `diff`:
+
+```json
+{ "changed": true, "costDelta": 0, "summary": "0 meal, 1 movement and 0 cost-only changes. ...",
+  "triggers": [ { "type": "aqi", "day": 0, "message": "AQI rose to 180, above the indoor limit" } ],
+  "changes": [ { "kind": "movement", "day": 0, "slot": "Move", "from": "Winter walk",
+                 "to": "Indoor stroll", "trigger": "aqi", "why": "AQI rose to 180, above the indoor limit" } ],
+  "snapshot": { "city": "Pune", "prices": {} } }
+```
+
+- Trigger types: `city`, `date`, `aqi`, `weather`, `price`. A trigger can appear with no change.
+- `kind`: `meal`, `movement` or `cost` (same dish, new price). `meal` and `cost` carry `costFrom` and `costTo`.
+- Store `snapshot` and send it back as `previous` next time, with the `days` used.
+- Changes to report values, profile, swaps or options are not compared.
+- Suppressed: `changed: false` and no changes.
+
 ### `POST /plan/substitute`
 
 ```json
