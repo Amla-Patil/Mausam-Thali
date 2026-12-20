@@ -16,6 +16,7 @@ export async function callTool(
   schema,
   { send = runtimeSend, timeout = 4000 } = {},
 ) {
+  if (process.env.PLANNING_AI === "false") return null;
   const abort = new AbortController();
   let timer;
   try {

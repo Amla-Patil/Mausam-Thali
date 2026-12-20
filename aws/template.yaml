@@ -2,6 +2,27 @@ AWSTemplateFormatVersion: '2010-09-09'
 Transform: AWS::Serverless-2016-10-31
 Description: Mausam Thali winter demo
 Parameters:
+  EnablePlanningAI:
+    Type: String
+    AllowedValues: ['true', 'false']
+    Default: 'false'
+    Description: Enable paid global Nova inference for the public three-city planner.
+  WarmWeatherCache:
+    Type: String
+    AllowedValues: ['true', 'false']
+    Default: 'false'
+    Description: Opt into scheduled weather requests even with no visitors.
+  PricesApiUrl:
+    Type: String
+    Default: ''
+    AllowedPattern: '^$|^https://[^ ]+$'
+    Description: Base URL serving GET /prices. Empty means catalogue estimates.
+  BedrockModelId:
+    Type: String
+    Default: global.amazon.nova-2-lite-v1:0
+    # One allowed value, so the IAM statements below always match the model.
+    AllowedValues: [global.amazon.nova-2-lite-v1:0]
+    Description: Global profile. Requests may be processed outside this Region.
   EnableAccounts:
     Type: String
     Default: 'false'
@@ -60,6 +81,8 @@ Parameters:
     Type: String
     Default: ''
 Conditions:
+  WarmCacheEnabled: !Equals [!Ref WarmWeatherCache, 'true']
+  PlanningAI: !Equals [!Ref EnablePlanningAI, 'true']
   UseCognito: !And
     - !Equals [!Ref EnableAccounts, 'true']
     - !Not [!Equals [!Ref LoginPrefix, '']]
@@ -298,7 +321,56 @@ Resources:
           Type: Schedule
           Properties:
             Schedule: rate(3 hours)
-            Enabled: true
+            State: !If [WarmCacheEnabled, ENABLED, DISABLED]
+  PlanFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: plan/
+      Handler: index.handler
+      Runtime: nodejs24.x
+      Timeout: 15
+      MemorySize: 256
+      Environment:
+        Variables:
+          PRICES_API_URL: !Ref PricesApiUrl
+          PLANNING_AI: !Ref EnablePlanningAI
+          BEDROCK_MODEL_ID: !Ref BedrockModelId
+          CACHE_TABLE: !Ref Forecasts
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: ['dynamodb:GetItem', 'dynamodb:PutItem']
+              Resource: !GetAtt Forecasts.Arn
+        - !If
+          - PlanningAI
+          - Statement:
+              - Effect: Allow
+                Action: bedrock:InvokeModel
+                Resource: !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/${BedrockModelId}'
+                Condition:
+                  StringEquals: {'aws:RequestedRegion': !Ref 'AWS::Region'}
+              - Effect: Allow
+                Action: bedrock:InvokeModel
+                Resource: !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}::foundation-model/amazon.nova-2-lite-v1:0'
+                Condition:
+                  StringEquals:
+                    'aws:RequestedRegion': !Ref 'AWS::Region'
+                    'bedrock:InferenceProfileArn': !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/${BedrockModelId}'
+              - Effect: Allow
+                Action: bedrock:InvokeModel
+                Resource: !Sub 'arn:${AWS::Partition}:bedrock:::foundation-model/amazon.nova-2-lite-v1:0'
+                Condition:
+                  StringEquals:
+                    'aws:RequestedRegion': unspecified
+                    'bedrock:InferenceProfileArn': !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/${BedrockModelId}'
+          - !Ref AWS::NoValue
+      Events:
+        Plan:
+          Type: HttpApi
+          Properties: {ApiId: !Ref Api, Method: POST, Path: /planning/plan}
+        Substitute:
+          Type: HttpApi
+          Properties: {ApiId: !Ref Api, Method: POST, Path: /planning/plan/substitute}
   Planner:
     Type: AWS::Serverless::Function
     Properties:

@@ -2,6 +2,16 @@ AWSTemplateFormatVersion: '2010-09-09'
 Transform: AWS::Serverless-2016-10-31
 Description: Mausam Thali planning-cloud stack (standalone until merged into template.yaml)
 Parameters:
+  EnablePlanningAI:
+    Type: String
+    AllowedValues: ['true', 'false']
+    Default: 'false'
+    Description: Enable paid global Nova inference for the public three-city planner.
+  WarmWeatherCache:
+    Type: String
+    AllowedValues: ['true', 'false']
+    Default: 'false'
+    Description: Opt into scheduled weather requests even with no visitors.
   WebOrigin:
     Type: String
     Default: http://localhost:5173
@@ -16,6 +26,9 @@ Parameters:
     # One allowed value, so the IAM statements below always match the model.
     AllowedValues: [global.amazon.nova-2-lite-v1:0]
     Description: Global profile. Requests may be processed outside this Region.
+Conditions:
+  WarmCacheEnabled: !Equals [!Ref WarmWeatherCache, 'true']
+  PlanningAI: !Equals [!Ref EnablePlanningAI, 'true']
 Resources:
   Forecasts:
     Type: AWS::DynamoDB::Table
@@ -61,7 +74,7 @@ Resources:
           Properties: {ApiId: !Ref Api, Method: GET, Path: /weather}
         Refresh:
           Type: Schedule
-          Properties: {Schedule: 'rate(30 minutes)', Enabled: true}
+          Properties: {Schedule: 'rate(30 minutes)', State: !If [WarmCacheEnabled, ENABLED, DISABLED]}
   PlanFunction:
     Type: AWS::Serverless::Function
     Properties:
@@ -73,6 +86,7 @@ Resources:
       Environment:
         Variables:
           PRICES_API_URL: !Ref PricesApiUrl
+          PLANNING_AI: !Ref EnablePlanningAI
           BEDROCK_MODEL_ID: !Ref BedrockModelId
           CACHE_TABLE: !Ref Forecasts
       Policies:
@@ -80,25 +94,29 @@ Resources:
             - Effect: Allow
               Action: ['dynamodb:GetItem', 'dynamodb:PutItem']
               Resource: !GetAtt Forecasts.Arn
-            - Effect: Allow
-              Action: bedrock:InvokeModel
-              Resource: !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/${BedrockModelId}'
-              Condition:
-                StringEquals: {'aws:RequestedRegion': !Ref 'AWS::Region'}
-            - Effect: Allow
-              Action: bedrock:InvokeModel
-              Resource: !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}::foundation-model/amazon.nova-2-lite-v1:0'
-              Condition:
-                StringEquals:
-                  'aws:RequestedRegion': !Ref 'AWS::Region'
-                  'bedrock:InferenceProfileArn': !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/${BedrockModelId}'
-            - Effect: Allow
-              Action: bedrock:InvokeModel
-              Resource: !Sub 'arn:${AWS::Partition}:bedrock:::foundation-model/amazon.nova-2-lite-v1:0'
-              Condition:
-                StringEquals:
-                  'aws:RequestedRegion': unspecified
-                  'bedrock:InferenceProfileArn': !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/${BedrockModelId}'
+        - !If
+          - PlanningAI
+          - Statement:
+              - Effect: Allow
+                Action: bedrock:InvokeModel
+                Resource: !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/${BedrockModelId}'
+                Condition:
+                  StringEquals: {'aws:RequestedRegion': !Ref 'AWS::Region'}
+              - Effect: Allow
+                Action: bedrock:InvokeModel
+                Resource: !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}::foundation-model/amazon.nova-2-lite-v1:0'
+                Condition:
+                  StringEquals:
+                    'aws:RequestedRegion': !Ref 'AWS::Region'
+                    'bedrock:InferenceProfileArn': !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/${BedrockModelId}'
+              - Effect: Allow
+                Action: bedrock:InvokeModel
+                Resource: !Sub 'arn:${AWS::Partition}:bedrock:::foundation-model/amazon.nova-2-lite-v1:0'
+                Condition:
+                  StringEquals:
+                    'aws:RequestedRegion': unspecified
+                    'bedrock:InferenceProfileArn': !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/${BedrockModelId}'
+          - !Ref AWS::NoValue
       Events:
         Plan:
           Type: HttpApi

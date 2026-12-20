@@ -299,6 +299,8 @@ async function swapFood(body, { evaluate = evaluateHealth, ...deps }) {
 }
 
 const routes = {
+  "/planning/plan": [valid, plan],
+  "/planning/plan/substitute": [validSubstitute, swapFood],
   "/plan": [valid, plan],
   "/plan/substitute": [validSubstitute, swapFood],
 };

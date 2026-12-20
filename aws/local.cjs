@@ -39,7 +39,9 @@ createServer(async (req, res) => {
       body += part;
       if (body.length > 64000) throw Error();
     }
-    const { route } = await import("./api/index.js");
+    const { route } = at.pathname.startsWith("/planning/")
+      ? await import("./plan/index.js")
+      : await import("./api/index.js");
     const url = new URL(req.url, "http://127.0.0.1");
     const response = await route(
       {
