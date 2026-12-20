@@ -2,7 +2,19 @@
 
 ## This branch
 
-No features yet. Setup only:
+### Task 1: integration adapters (2026-12-20)
+
+| File | What it does |
+| --- | --- |
+| `src/planning/cities.js` | Pune, Mumbai, Delhi: coordinates, region, time zone, festival ids; `getCity()` |
+| `src/planning/pricesAdapter.js` | `getPrices(city)` with 5 s timeout, validation and catalogue fallback |
+| `src/planning/safetyAdapter.js` | `toSafety(evaluation)`, fails closed |
+| `src/planning/mocks.js` | `mockPrices()`, `mockEvaluation()` for tests and standalone runs |
+| `tests/planning-cloud.mjs` | City, price and safety cases, including failures |
+
+Not wired into the app or any Lambda yet. No shared files changed.
+
+### Setup
 
 | File | Change |
 | --- | --- |
@@ -27,6 +39,7 @@ No features yet. Setup only:
 
 2026-12-20, Windows, Node 26.14.0 (the README and Lambda runtime use Node 24).
 
-`npm ci && npm test`: **pass**, exit 0, 9 PASS lines, 0 npm vulnerabilities reported. The sync step left no tracked changes.
+- `node tests/planning-cloud.mjs`: **pass**, 3 PASS lines (not part of `npm test` until merge).
+- `npm test`: **pass**, exit 0, 9 PASS lines.
 
 Not run: Python browser tests (`tests/*.py`), any AWS deployment or live API call.

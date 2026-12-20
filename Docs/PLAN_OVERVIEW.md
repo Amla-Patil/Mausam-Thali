@@ -32,7 +32,7 @@ Branch `feature/dynamic-planning-cloud`. Teammate branch: `feature/ai-health-inf
 | `tests/planning-cloud.mjs` | Run with `node tests/planning-cloud.mjs` |
 | `Docs/` | All documentation |
 
-None of the new paths exist yet.
+Built so far: `src/planning/` (adapters and mocks) and `tests/planning-cloud.mjs`. The rest does not exist yet.
 
 ## API contracts (target)
 
@@ -77,19 +77,19 @@ Response: `{ "substitute": "Moong", "source": "bedrock" }`, or `"rules"`, or `su
 
 ## Expected from Amla's branch at merge
 
-Read from `origin/feature/ai-health-infrastructure` at `3d07adc`. Each gets an adapter and a local mock in `src/planning/`.
+Read from `origin/feature/ai-health-infrastructure` at `3d07adc`. Prices and safety have adapters and mocks in `src/planning/`; profile and confirmed markers are consumed by the `/plan` Lambda (task 3).
 
 | Input | Shape | Adapter rule |
 | --- | --- | --- |
-| `GET /prices` | `{source, status: "live"\|"cached"\|"estimate", prices: {Food: {date, rate, marketCount, unitAssumed}}, records, fetchedAt, expiresAt}`; `rate` is INR/kg | Expired or invalid: catalogue estimates |
+| `GET /prices` | `{source, status: "live"\|"cached"\|"estimate", prices: {Food: {date, rate, marketCount, unitAssumed}}, records, fetchedAt, expiresAt}`; `rate` is INR/kg | `pricesAdapter.js`: any expired, invalid or unknown quote rejects the snapshot and uses catalogue estimates |
 | User profile | `{diet, goal, city, age, weight, height, health}` | `city` must allow all three |
 | Confirmed markers | `confirmed === true` and six numbers in `labs` order (`src/data.js`) | Anything else: no plan |
-| Safety | `evaluateHealth(health, diet, exclude)` returns `{paused, blocked: Set, holdMovement, reasons}` | Map to `{safetyBlocked: paused, blockedFoods: [...blocked], holdMovement}` |
+| Safety | `evaluateHealth(health, diet, exclude)` returns `{paused, blocked: Set, holdMovement, reasons}` | `safetyAdapter.js`: map to `{safetyBlocked: paused, blockedFoods: [...blocked], holdMovement}`; malformed input blocks every food and holds movement |
 
 **`safetyBlocked` does not exist on Amla's branch.** It is this branch's internal name for `paused`. Missing or malformed safety data counts as blocked.
 
 ### Changes we need in Amla's code
 
-- `GET /prices?city=` for Mumbai and Delhi (it filters to Pune district today).
+- `GET /prices?city=pune|mumbai|delhi` for Mumbai and Delhi (it filters to Pune district today), echoing `city` in the response. Without a matching `city`, our adapter rejects Mumbai and Delhi prices.
 - `validProfile` (`aws/api/account.js`) accepts only `city: "Pune"`.
 - Her `/plan` validator rejects unknown keys in the body, `profile` and `options`; any new field needs adding there.
