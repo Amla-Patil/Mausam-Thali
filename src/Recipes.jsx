@@ -1,14 +1,16 @@
 import { recipeConflict, mentionsConflict } from "./healthSafety";
 import { useState } from "react";
 import { useApp } from "./ui";
-import { API_BASE } from "./services";
+import { FOOD_API_BASE } from "./services";
 import { perServing, recipeCost, restriction } from "./recipePlan";
 
 export function createBrowser(request = globalThis.fetch) {
   const session = new Map();
   return function read(path) {
+    const entry = session.get(path);
+    if (entry && Date.now() >= entry.expiresAt) session.delete(path);
     if (!session.has(path)) {
-      const pending = request(API_BASE.replace(/\/$/, "") + path, {
+      const pending = request(FOOD_API_BASE.replace(/\/$/, "") + path, {
         signal: AbortSignal.timeout(12000),
         cache: "no-store",
       })
@@ -22,23 +24,37 @@ export function createBrowser(request = globalThis.fetch) {
                   : "Service unavailable.",
             );
           const data = await r.json();
+          if (data?.error || data?.success === false) throw Error();
           if (
             path.startsWith("/recipes?")
-              ? !Array.isArray(data?.items)
+              ? data?.source !== "Foodoscope" || !Array.isArray(data?.items)
               : path.startsWith("/recipes/")
-                ? !data?.ingredients?.length
-                : !data?.nutrients
+                ? data?.source !== "Foodoscope" ||
+                  data?.id !== path.split("/").pop() ||
+                  !data?.ingredients?.length
+                : data?.source !== "USDA FoodData Central" ||
+                  data?.basis !== "100 g" ||
+                  data?.food !==
+                    new URLSearchParams(path.split("?")[1]).get("food") ||
+                  !Number.isSafeInteger(data.fdcId) ||
+                  !(data.expiresAt > Date.now()) ||
+                  !data?.nutrients
           )
             throw Error();
+          if (data.expiresAt && session.get(path)?.pending === pending)
+            session.get(path).expiresAt = Math.min(
+              session.get(path).expiresAt,
+              data.expiresAt,
+            );
           return data;
         })
         .catch((e) => {
           session.delete(path);
           throw e;
         });
-      session.set(path, pending);
+      session.set(path, { pending, expiresAt: Date.now() + 300000 });
     }
-    return session.get(path);
+    return session.get(path).pending;
   };
 }
 function Values({ values }) {
@@ -72,7 +88,7 @@ export function Recipes({ meal, slot }) {
   const [records, setRecords] = useState({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  if (!API_BASE) return null;
+  if (!FOOD_API_BASE) return null;
   const previews =
     list?.items.filter((item) => !mentionsConflict(item.title, safety)) ?? [];
   const recipe = detail ?? meal.recipe;
@@ -202,7 +218,7 @@ export function Recipes({ meal, slot }) {
           )}
           {!!recipe.reported.length && (
             <p>
-              Foodoscope · basis unverified ·{" "}
+              Foodoscope · {recipe.basis || "basis unverified"} ·{" "}
               {recipe.reported.map((x) => x.key + " " + x.value).join(" · ")}
             </p>
           )}

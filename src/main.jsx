@@ -9,7 +9,7 @@ import { HealthSummary } from "./HealthPreferences";
 import { evaluateHealth } from "./healthSafety";
 import { createBrowser } from "./Recipes";
 import { applyRecipes } from "./recipePlan";
-import { priceOptions } from "./services.js";
+import { FOOD_API_BASE, priceOptions } from "./services.js";
 import { Studio, useStudio } from "./Studio";
 import { atHour } from "./conditions";
 import { useCityTime } from "./useSky";
@@ -152,14 +152,14 @@ function App({ fresh, onReset, account, cleanup }) {
     prices: {},
   });
   useEffect(() => {
-    if (!API_BASE) return;
+    if (!FOOD_API_BASE) return;
     const c = new AbortController();
     let timer;
     async function refresh() {
       let delay = 300000;
       let next = { prices: {}, priceStatus: "estimate" };
       try {
-        const response = await fetch(API_BASE.replace(/\/$/, "") + "/prices", {
+        const response = await fetch(FOOD_API_BASE.replace(/\/$/, "") + "/prices", {
           signal: AbortSignal.any([c.signal, AbortSignal.timeout(13000)]),
         });
         if (!response.ok) throw Error();

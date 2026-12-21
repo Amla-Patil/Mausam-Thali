@@ -1,3 +1,4 @@
+import { priceLabel } from "../../services.js";
 import { changeQuantity, shoppingList } from "../shoppingQuantities.js";
 
 export default function Shopping({
@@ -50,7 +51,9 @@ export default function Shopping({
         <small>
           {prices.priceStatus === "estimate"
             ? "Catalogue price estimates."
-            : "Market prices from " + prices.source + "."}
+            : "Wholesale observations from " +
+              prices.source +
+              ". Retail may differ. Missing quotes use catalogue estimates."}
         </small>
       </section>
       {list.groups.map((g) => (
@@ -124,7 +127,10 @@ export default function Shopping({
                   }}
                 />
               </label>
-              <span>₹{item.cost}</span>
+              <span>
+                ₹{item.cost} ·{" "}
+                {priceLabel(prices.prices[item.name], prices.priceStatus)}
+              </span>
             </div>
           ))}
         </section>

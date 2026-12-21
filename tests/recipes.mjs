@@ -231,7 +231,13 @@ const bundle = await build({
   logLevel: "error",
   envFile: false,
   define: {
-    "import.meta.env.VITE_API_BASE": JSON.stringify("https://fixture.invalid"),
+    "import.meta.env.VITE_API_BASE": JSON.stringify("https://shared.invalid"),
+    "import.meta.env.VITE_PLAN_API_BASE": JSON.stringify(
+      "https://planning.invalid",
+    ),
+    "import.meta.env.VITE_FOOD_API_BASE": JSON.stringify(
+      "https://fixture.invalid/",
+    ),
   },
   build: { write: false },
 });
@@ -243,10 +249,12 @@ const w = dom.window;
 w.scrollTo = () => {};
 w.AbortSignal = AbortSignal;
 w.AbortController = AbortController;
+const foodCalls = new Set();
 let browsing = 0;
 w.fetch = async (url) => {
   const u = new URL(url);
   if (u.origin !== "https://fixture.invalid") throw Error("offline");
+  foodCalls.add(u.pathname);
   if (u.pathname === "/prices")
     return ok({
       status: "estimate",
@@ -296,9 +304,45 @@ try {
   await wait();
   assert.notEqual(name(), detail.Recipe_title);
   assert.equal(browsing, 2);
+  assert.deepEqual([...foodCalls].sort(), [
+    "/nutrition",
+    "/prices",
+    "/recipes",
+    "/recipes/23",
+  ]);
   console.log(
     "PASS Connected React preview, offline retry, nutrition and recipe swap",
   );
 } finally {
   w.close();
+}
+
+// Exercise the separate planner entry with three deliberately distinct hosts.
+const plannerWindow = new JSDOM('<div id="root"></div>', {
+  runScripts: "outside-only",
+  pretendToBeVisual: true,
+  url: "https://app.invalid/#planner",
+}).window;
+const requests = [];
+try {
+  plannerWindow.AbortSignal = AbortSignal;
+  plannerWindow.scrollTo = () => {};
+  plannerWindow.matchMedia = () => ({ matches: false, addEventListener() {} });
+  plannerWindow.fetch = async (url) => {
+    const u = new URL(url);
+    requests.push(u.origin + u.pathname);
+    throw Error("offline");
+  };
+  plannerWindow.eval(bundle.output.find((o) => o.isEntry).code);
+  for (let i = 0; i < 30 && !requests.some((x) => x.endsWith("/plan")); i++)
+    await wait();
+  assert.deepEqual(
+    requests.filter((x) => x.endsWith("/prices")),
+    ["https://fixture.invalid/prices"],
+  );
+  assert(requests.includes("https://planning.invalid/plan"));
+  assert(requests.includes("https://planning.invalid/weather"));
+  console.log("PASS separate food, weather and planning request destinations");
+} finally {
+  plannerWindow.close();
 }

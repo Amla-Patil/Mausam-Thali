@@ -8,6 +8,14 @@ export const API_BASE =
   )
     ? configured
     : "";
+// Only the three public food integrations can use a separate main API origin.
+const foodOrigin = import.meta.env?.VITE_FOOD_API_BASE?.trim();
+export const FOOD_API_BASE = !foodOrigin
+  ? API_BASE
+  : globalThis.location?.protocol !== "file:" &&
+      /^https:\/\/[a-z0-9.-]+(?::\d+)?\/?$/i.test(foodOrigin)
+    ? foodOrigin.replace(/\/$/, "")
+    : "";
 ("use strict");
 
 // AWS API Gateway + Lambda, backed by weather and air-quality feeds.
@@ -226,6 +234,8 @@ export { getWeather, sampleWeather, shareReport, parseReportCSV, findDoctors };
 
 export function priceOptions(data, now = Date.now()) {
   const { prices, status, source, expiresAt } = data;
+  if (data.city !== undefined && data.city !== "Pune")
+    throw Error("Wrong market");
   if (!(Date.parse(expiresAt) > now)) throw Error("Expired snapshot");
   if (status === "estimate") return { prices: {}, priceStatus: status };
   if (
@@ -252,7 +262,11 @@ export function priceOptions(data, now = Date.now()) {
 export function priceLabel(quote, status) {
   if (!quote) return "Catalogue estimate";
   return (
-    (status === "cached" ? "Cached" : "Live") +
+    (quote.unitAssumed
+      ? "Estimated from"
+      : status === "cached"
+        ? "Cached"
+        : "Live") +
     " Agmarknet wholesale · ₹" +
     quote.rate +
     "/kg · " +
@@ -260,6 +274,12 @@ export function priceLabel(quote, status) {
     " · " +
     quote.marketCount +
     (quote.marketCount === 1 ? " market" : " markets") +
+    (Array.isArray(quote.commodities)
+      ? " · " + quote.commodities.join(", ")
+      : "") +
+    (Array.isArray(quote.markets)
+      ? " · " + quote.district + " · " + quote.markets.join(", ")
+      : "") +
     (quote.unitAssumed ? " · assumes ₹/quintal" : "")
   );
 }

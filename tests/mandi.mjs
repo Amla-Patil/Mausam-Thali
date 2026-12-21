@@ -51,6 +51,7 @@ const request = async (url) => {
   offsets.push(offset);
   const records = Array(offset === 0 ? 100 : 1).fill({
     ...row,
+    price_unit:"quintal",
     arrival_date: new Date().toLocaleDateString("en-GB", {
       timeZone: "Asia/Kolkata",
     }),
