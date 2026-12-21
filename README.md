@@ -1,53 +1,33 @@
-# Mausam Thali | Winter Hacks 2026
+# Mausam Thali
 
-Weather-aware Indian meal planning that explains its changes and fails closed on health information.
+An Indian household meal planner for Pune, Mumbai and Delhi. Choose a city and dietary constraints, optionally review a report, and request a week of meals. Inspect source records, adjust a meal, compare changes and shop from the combined quantities.
 
-[Windows deployment](Docs/MUMBAI.md) · [Verification and release gaps](Docs/RELEASE.md) · [Report field catalogue](Docs/MARKERS.md)
+**Pre-release. Use synthetic health data only.** The six legacy example rules lack clinical validation. This software cannot certify nutritional adequacy, diagnose conditions or replace professional advice. Hosted services and all three providers require live verification.
 
-![Pune in the morning with the weather scene and today’s plan](Docs/screens/morning.jpg)
-
-The home page follows Pune time. Select **3-city planner** to switch between Pune, Mumbai and Delhi. Both views use IST and check the clock every ten seconds. They request a forecast on entry, every 30 minutes, on reconnect, on returning to the tab and at the local date change. The planner also refreshes when you change cities. Demo Mode holds the manual scene and weather simulations. Choose Return to automatic to clear the overrides. Pause animation remains available outside the disclosure.
-
-[Rain](Docs/screens/rain.jpg) · [Night](Docs/screens/night.jpg) · [City planner](Docs/screens/cities.jpg) · [Change explanation](Docs/screens/comparison.jpg) · [Shopping](Docs/screens/shopping.jpg)
-
-The planner divides the household budget across 1–10 servings. Prep targets use approximate active minutes for a batch with grains and pulses already cooked. Each overrun is marked. Record safely stored, identical leftover portions to reduce shopping quantities before pantry deductions. A basket change clears manual quantity and purchase overrides. Prices and preparation estimates are illustrative.
-
-**Food and fitness guidance, not medical advice.** Prototype only. Use fictional data. Sample reports, clinic listings and catalogue prices are fictional or illustrative.
-
-## Problem
-
-A household's food plan has to cope with the day's weather and air, what is in season, a budget, allergies and festivals. Recipe lists ignore most of that, and a chatbot that invents an answer can put a forbidden ingredient on the plate.
-
-## Solution
-
-- A seven-day plan built by **deterministic rules** for Pune, Mumbai and Delhi, with portions, a shopping list, budget fitting and weather-aware movement.
-- **Amazon Bedrock (Nova 2 Lite) only proposes** seasonal produce, a festival dish or a substitute. Every answer is checked against the food catalogue, diet and exclusions; anything else is discarded and the rules answer instead. No health value is sent to the model.
-- A re-plan shows **what changed and why**. Meals can be **locked**, and the last change can be **undone**.
-- Allergies, exclusions and safety pauses outrank preferences, budgets, festivals and locks.
-
-The 3-city planner is at `/#planner`. The main app (lab report, plan studio, assistant, accounts) is the home page.
+[Integration and evidence](FINAL_INTEGRATION_REPORT.md) · [Hardcoding audit](HARDCODING_AUDIT.md) · [AWS status](AWS_INTEGRATION_STATUS.md) · [Team deployment](DEPLOYMENT.md)
 
 ## Architecture
 
-The full SAM template reuses one HTTP API and forecast table. The separate planning template is retained for existing standalone deployments. Deploy only the matching template.
+- Vite builds one React entry in src/consumer. Cognito hosted login uses authorization code with PKCE. The browser sends access tokens to the configured API. No provider secret belongs in Vite.
+- API Gateway fronts Lambda. The authenticated /consumer handler validates the household, consent and owner, obtains weather and market data and filters safe choices. Nova selects among those choices. Deterministic code validates selections, computes portions and aggregates costs and available USDA measurements. DynamoDB stores permitted history and revisions.
+- The same endpoint handles Foodoscope search, details and replacement, USDA ingredient records and Agmarknet quotes. Food routing is scoped to these actions. The legacy planning API is separate.
+- PDF.js and English Tesseract support local extraction. Optional cloud extraction uses a separate authenticated reports API, private S3, Textract and job tracking. Review and confirm extracted values. See [marker registry](Docs/MARKERS.md).
+- AWS deployment uses aws/template.yaml. The separate planning-cloud template is covered by compatibility tests. Only dist is a consumer build. Historical demo documents and offline instructions describe test fixtures.
 
-```mermaid
-flowchart LR
-  U[React browser] --> A[API Gateway]
-  A --> W[Weather Lambda]
-  A --> P[Three-city planner Lambda]
-  A --> F[Main planner and assistant Lambda]
-  W --> D[(DynamoDB forecast and model cache)]
-  P --> D
-  P --> B[Optional Bedrock Nova 2 Lite]
-  W --> O[Open-Meteo and CAMS]
-  F --> G[Optional prices and recipes]
-  P --> L[CloudWatch]
-  W --> L
-  U --> R[Optional authenticated report API]
+## Development
+
+Use Node 24. Copy public configuration from the approved stack as described in DEPLOYMENT.md. Login requires a matching registered origin.
+
+```sh
+npm ci
+npm run lint
+npm test
+npm run test:consumer
+npm run build
+npm run dev
 ```
 
-Weather and planning Lambda telemetry records request ID, route, status, duration, source and error code.
+For an isolated browser regression, start node tests/consumer-server.mjs and run python tests/consumer-browser.py in another terminal with Python Playwright and CHROMIUM_PATH set to Chromium. This harness supplies test accounts and simulated services. Never host the harness, dist-fixtures or the offline file.
 
 ## Data sources and attribution
 
@@ -55,103 +35,10 @@ Weather and planning Lambda telemetry records request ID, route, status, duratio
 | --- | --- | --- |
 | Weather | [Open-Meteo](https://open-meteo.com/) ([terms](https://open-meteo.com/en/terms)) | Fetch time shown. Stale after 45 minutes, refused after 3 hours. |
 | Air quality | Open-Meteo, from [CAMS](https://atmosphere.copernicus.eu/) | Shown as unavailable when missing. |
-| Wholesale prices | [Agmarknet via OGD India](https://data.gov.in/apis/9ef84268-d588-465a-a308-a864a43d0070), [government data licence](https://data.gov.in/government-open-data-license-india) | Pune only. Needs an API key. Otherwise catalogue estimates, labelled as such. |
-| Nutrients | [USDA FoodData Central](https://fdc.nal.usda.gov/) | Main app only, needs an API key. |
-| Recipes | Foodoscope | Optional, needs an API key. |
+| Wholesale prices | [Agmarknet via OGD India](https://data.gov.in/apis/9ef84268-d588-465a-a308-a864a43d0070), [government data licence](https://data.gov.in/government-open-data-license-india) | District and unit checks required. Coverage can be incomplete. |
+| Nutrients | [USDA FoodData Central](https://fdc.nal.usda.gov/) | Requires a server key. |
+| Recipes | Foodoscope | Requires a server key. |
 | Allergen and product wording | [FDA](https://www.fda.gov/food/buy-store-serve-safe-food/food-allergies-what-you-need-know), [NIH ODS](https://ods.od.nih.gov/factsheets/WYNTK-Consumer/), [NIDDK](https://www.niddk.nih.gov/health-information/kidney-disease/chronic-kidney-disease-ckd/healthy-eating-adults-chronic-kidney-disease) | Context for conservative limits, **pending clinician review**. |
 | Food catalogue, dishes, prices, weights, festival menus | Written by the team | Illustrative, not verified nutrition data. |
 
 Bundled dependency licences are in `THIRD-PARTY-NOTICES.txt`. The repository has no licence file of its own yet.
-
-## Measured evidence
-
-From [`Docs/eval-results.json`](Docs/eval-results.json), recorded 2026-12-20: a **local run with Bedrock and data feeds mocked**. Reproduce with `node tests/adversarial-eval.mjs`.
-
-| Measure | Result |
-| --- | --- |
-| Adversarial fixtures passed | 37 / 37 |
-| Hard-constraint violations | 0 |
-| Accepted plans passing the schema check | 18 / 18 |
-| Fixture latency, median / slowest | 1.24 ms / 34.13 ms |
-
-The fixtures cover allergies (5), contradictory preferences (5), weather data (5), budgets (3), bad model output (6), prompt injection (5) and clinical requests (8). Writing them showed that a declared medication does not pause planning: by policy the plan is left unchanged and the health form says interactions are unknown.
-
-Local handler timings from `node tests/planning-perf.mjs` with mocked dependencies, 25 measured calls after warm-up per scenario. The cached city plan had a 2.70 ms p95, a budget plan 33.78 ms and a re-plan 3.42 ms. Deployed timings and user studies remain outstanding.
-
-## Deployment
-
-Follow [the Mumbai PowerShell guide](Docs/MUMBAI.md). Review stack inventory before updates. New deployments default to on-demand weather and prices with paid planner inference off. The main API accepts /plan and the city planner uses /planning/plan. Standalone planning stacks retain /plan.
-
-## Honest limitations
-
-- This workspace could not verify an existing deployment or a live Bedrock invocation. When the model is not enabled, throttled, slow or wrong, the deterministic rules answer and the response says `fallback-rules` or `rules`.
-- Nova 2 Lite uses a global inference profile, so requests may be processed outside India.
-- The planner views use demo inputs and one "health restriction" checkbox, not the main app's report and health screens. The checkbox pauses the plan.
-- Undo goes back one step within a city. Locks and undo are not saved across a reload.
-- `POST /plan` exists in both stacks. Only the main stack's version uses USDA evidence for swaps.
-- No household size, cooking time or leftovers planning.
-- Allergy filtering works on named catalogue ingredients. It cannot guarantee safety.
-
-## Start here
-
-Double-click Mausam-Thali-Offline.html for a self-contained sample. The opening week is a preconfirmed fictional walkthrough. Use Report to load a different demo, read a fictional PDF, use local OCR for a scan or photo, import a CSV or type six values. Edits require confirmation. Delete my data clears the session, then opens a blank profile. Refresh restores the walkthrough.
-
-For development use Node 24 and npm. From the folder containing package.json run these commands.
-
-```sh
-npm ci
-npm test
-npm run dev
-```
-
-Open the Vite URL. HTTP mode requests Pune weather from Open-Meteo when no API base is set. Use sample switches back to the demo. The scene selector is visual only. Simulate today and Smoggy day change the planning inputs. Rain, heat and cold can change food choices. A night sky does not change a breakfast that was planned for 8 AM.
-
-For a local API, run npm run api in a second terminal. Put VITE_API_BASE=http://127.0.0.1:8787 in .env.local and restart Vite. In Plan studio open Connected demo, enable fictional data and check the plan. Local storage for this server is a temporary process map. Restarting it clears its cache and decision logs. No cloud credentials required. See [AWS setup](aws/README.md) for deployment.
-
-## Optional accounts and history
-
-Open Guest in the header to continue locally or sign in through Cognito. Guest reports do not transfer into an account. The account screen has separate permissions for profile and history storage, report processing and AI. No permission is granted by signing in. After opting in, select profile sections to save or open Health History, enter a measurement date and save confirmed values. History excludes demo reports. The history charts show measurements in the planner’s canonical units. A change in a number carries no clinical interpretation.
-
-Withdrawal blocks future use without erasing earlier records. Delete individual entries or use Delete all application health data. A failed deletion can be retried after signing back in. Clear local session forgets the current tab. Sign out also requests hosted logout. Refresh returns to guest mode. See [account configuration](aws/README.md#optional-cognito-accounts).
-
-## Main app internals
-
-![Main app cloud architecture](architecture.svg)
-
-| Area | Ownership and behavior |
-| --- | --- |
-| UI | React and Vite, JavaScript, CSS, inline SVG assets and Canvas. src/main.jsx owns ephemeral state. src/Studio.jsx hosts the assistant. src/assistant.js checks planner eligibility and produces previews. |
-| Rules | src/planner.js checks the report values; a partial report plans from what it has. src/mealRules.js selects each scheduled dish. src/adapt.js applies exclusions, festival choices and a weekly spending limit. src/shopping.js builds a cart and text export. |
-| Cloud | scripts/sync.cjs copies the deterministic modules into aws/api/core before tests or deployment. Edit src, then sync. aws/weather and aws/api contain Lambda entry points. |
-| Safety | src/safety-policy.json contains prototype cutoffs for the canonical units in src/data.js. They are PROTOTYPE, NOT CLINICAL. User ranges change status labels independently. Invalid values, a report with no values and serious demo flags stop planning. |
-| Assistant | Studio uses eleven read-only planner tools. Local phrase matching supports English and selected Hindi, Marathi and Hinglish phrases. It can miss risks and is unsuitable for triage. Optional Amazon Bedrock Converse selects one tool from structured arguments. Planner rules supply the answer even on access denial. Changes require a fresh preview and confirmation. |
-
-## How to test the logic
-
-An ordinary sample with high AQI should keep 28 of 28 meals. A cold morning at the sample breakfast should preserve 27. An in-range report plus Lohri replaces today's snack only. Any flagged report blocks festival sweets. The escalation demo suppresses meals, movement and shopping even when a festival is selected. A medication question produces a fixed response without Bedrock.
-
-Each editable meal has three candidate preparations. The planner computes the cheapest allowed alternative for each slot, sorts the savings and changes only as many slots as necessary. For example, a ₹12 shortfall with potential savings of ₹9, ₹5 and ₹2 uses the first two swaps. This minimizes edits against the default plan for independent slots. Manual swaps stay pinned. It does not optimize nutrition, package sizes or the exact remaining change. For M slots and fixed menu sizes this uses O(M log M) time and O(M) extra space. The comparison scans O(M) slots. It compares successive complete plans, skipping unconfirmed reports.
-
-The shopping list estimates one person's quantities. Prices round up per ingredient per meal. Manual quantity edits scale that estimate in the cart and export. They do not change portions or the full-week budget target. A meal change resets cart overrides. Catalogue prices are illustrative. Matched wholesale observations show their dates. Nutrients, dishes and weights are hand-authored examples. Ingredient exclusions filter named items only and cannot guarantee allergy safety. The catalogue is a winter demo with weather-driven preparations, not a year-round inventory.
-
-## Validation
-
-npm test syncs the Lambda core, builds dist and the portable HTML, then runs Node and bundled React tests. CI also runs `node aws/plan/sync.cjs --check`, `tests/planning-cloud.mjs`, `tests/planning-perf.mjs`, `tests/planning-ui.cjs` and `tests/adversarial-eval.mjs`. Browser checks require Python Playwright with Chromium. Set CHROMIUM_PATH to use a specific Chromium executable.
-
-```sh
-python -m pip install playwright
-python -m playwright install chromium
-python tests/browser.py
-python tests/meals.py
-python tests/studio.py
-```
-
-With both local servers running, set DEMO_URL to the Vite URL and rerun tests/studio.py for connected checks. scripts/walkthrough.py uses Playwright and ffmpeg to generate a one-minute captioned local walkthrough in the parent folder.
-
-## Limits and credits
-
-Choose local text processing for digital PDFs and local English OCR for scans or JPEG/PNG photographs. Files are limited to 8 MB, ten pages and 20 megapixels per photo. Review the source lines and confirm the values; results that were not found stay blank. Ambiguous results require manual entry. The portable build embeds the OCR assets, which increases its size. Optional [authenticated Textract processing](aws/reports/README.md) is disabled by default. CSV requires the exact headers and units in public/samples/winter.csv. Reference ranges are editable, units are fixed to avoid silent conversions. Six illustrative clinics are available, three shown initially. Call and 24-hour share are inactive simulations. The offline guest build keeps planner data in memory. The optional Cognito hosted login has its own session cookies. This prototype requires clinical, privacy and security review before any real use.
-
-Weather and air quality use [Open-Meteo](https://open-meteo.com/) and [CAMS](https://atmosphere.copernicus.eu/) when enabled. Review [terms and attribution](https://open-meteo.com/en/terms) before publishing. Optional price feed uses [Agmarknet via OGD India](https://data.gov.in/apis/9ef84268-d588-465a-a308-a864a43d0070) under the applicable [government data licence](https://data.gov.in/government-open-data-license-india). Verify commodity spellings, date, units and coverage against actual Pune records before presenting live prices. See THIRD-PARTY-NOTICES.txt for bundled dependencies.
-
-See [DEMO.md](DEMO.md) and [SUBMISSION.md](SUBMISSION.md) for the recording plan and a draft writeup.
