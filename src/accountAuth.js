@@ -1,3 +1,4 @@
+import { consumerBase } from "./consumer/foodRoute.js";
 import {
   UserManager,
   WebStorageStateStore,
@@ -122,7 +123,7 @@ export async function authenticate(
     };
     async function api(path, method = "GET", data, session) {
       if (!path.startsWith("/") || path.startsWith("//")) throw Error();
-      const res = await request(config.api + path, {
+      const res = await request(consumerBase(config.api, path, method, data?.action) + path, {
         method,
         headers: {
           Authorization: "Bearer " + token(),

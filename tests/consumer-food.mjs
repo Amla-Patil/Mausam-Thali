@@ -96,3 +96,45 @@ assert.equal(
 console.log(
   "PASS authenticated consumer provider actions, safety, swap persistence, isolation and totals",
 );
+
+import { consumerBase } from "../src/consumer/foodRoute.js";
+{
+  const main = "https://main.invalid",
+    food = "https://foods.execute-api.ap-south-1.amazonaws.com";
+  for (const action of [
+    "recipes",
+    "recipe",
+    "nutrition",
+    "market",
+    "swapRecipe",
+  ]) {
+    assert.equal(
+      consumerBase(main, "/consumer", "POST", action, food + "/", food),
+      food,
+    );
+    assert.equal(consumerBase(main, "/consumer", "POST", action, ""), main);
+    assert.throws(() =>
+      consumerBase(main, "/consumer", "POST", action, food, ""),
+    );
+    assert.throws(() =>
+      consumerBase(
+        main,
+        "/consumer",
+        "POST",
+        action,
+        main + "/other",
+        main + "/other",
+      ),
+    );
+    assert.equal(
+      consumerBase(main, "/consent", "POST", action, food, food),
+      main,
+    );
+  }
+  for (const action of ["generate", "undo", "substitute", undefined])
+    assert.equal(
+      consumerBase(main, "/consumer", "POST", action, food, food),
+      main,
+    );
+  console.log("PASS provider-only authenticated routing and origin validation");
+}

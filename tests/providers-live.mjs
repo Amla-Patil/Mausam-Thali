@@ -49,13 +49,13 @@ async function main() {
   )?.name;
   if (!planner || !/^[a-z0-9]+$/.test(api || "")) throw Error();
   stage = "configuration";
-  const secretId = aws(
+  const { secretId, restricted } = aws(
     "lambda",
     "get-function-configuration",
     "--function-name",
     planner,
     "--query",
-    "Environment.Variables.SECRET_ID",
+    "Environment.Variables.{secretId:SECRET_ID,restricted:CONSUMER_ONLY}",
   );
   const parameters = aws(
     "cloudformation",
@@ -103,7 +103,13 @@ async function main() {
   };
   const dir = mkdtempSync(join(tmpdir(), "food-check-"));
   try {
-    for (const layer of ["direct", "lambda", "gateway"]) {
+    if (restricted === "true")
+      console.log(
+        "Direct adapters only. Authenticated deployed checks are still required. See DEPLOYMENT.md.",
+      );
+    for (const layer of restricted === "true"
+      ? ["direct"]
+      : ["direct", "lambda", "gateway"]) {
       async function test(path, query, valid) {
         const event = {
           version: "2.0",
