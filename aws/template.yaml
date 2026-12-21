@@ -1,6 +1,6 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Transform: AWS::Serverless-2016-10-31
-Description: Mausam Thali winter demo
+Description: Mausam Thali consumer services
 Parameters:
   EnablePlanningAI:
     Type: String
@@ -73,6 +73,7 @@ Parameters:
     Default: ''
   WebOrigin:
     Type: String
+    AllowedPattern: '^https://[a-zA-Z0-9.-]+(:[0-9]+)?$|^http://localhost:[0-9]+$'
     Default: http://localhost:5173
   EnableCloudReports:
     Type: String
@@ -135,7 +136,7 @@ Resources:
       GenerateSecret: false
       AllowedOAuthFlowsUserPoolClient: true
       AllowedOAuthFlows: [code]
-      AllowedOAuthScopes: [openid, email]
+      AllowedOAuthScopes: [openid, email, aws.cognito.signin.user.admin]
       SupportedIdentityProviders: [COGNITO]
       CallbackURLs: [!Ref CallbackUrl]
       LogoutURLs: [!Ref LogoutUrl]
@@ -287,6 +288,7 @@ Resources:
     Properties:
       StageName: '$default'
       Auth:
+        DefaultAuthorizer: AssistantJWT
         Authorizers:
           AssistantJWT:
             IdentitySource: '$request.header.Authorization'
@@ -310,6 +312,7 @@ Resources:
       MemorySize: 256
       Environment:
         Variables:
+          REQUIRE_CITY: "true"
           WEATHER_TABLE: !Ref Forecasts
       Policies:
         - Statement:
@@ -323,6 +326,7 @@ Resources:
             ApiId: !Ref Api
             Method: GET
             Path: /weather
+            Auth: {Authorizer: AssistantJWT, AuthorizationScopes: [openid]}
         WarmCache:
           Type: Schedule
           Properties:
@@ -338,6 +342,7 @@ Resources:
       MemorySize: 256
       Environment:
         Variables:
+          CONSUMER_ONLY: "true"
           PRICES_API_URL: !Ref PricesApiUrl
           PLANNING_AI: !Ref EnablePlanningAI
           BEDROCK_MODEL_ID: !Ref BedrockModelId
@@ -383,13 +388,15 @@ Resources:
       CodeUri: api/
       Handler: index.handler
       Runtime: nodejs24.x
-      Timeout: 12
+      Timeout: 28
       MemorySize: 256
       Environment:
         Variables:
           ACCOUNT_TABLE: !If [UseCognito, !Ref AccountData, '']
           ACCOUNT_CLIENT: !If [UseCognito, !Ref BrowserClient, '']
           ACCOUNT_ISSUER: !If [UseCognito, !Sub 'https://cognito-idp.${AWS::Region}.${AWS::URLSuffix}/${UserPool}', '']
+          CONSUMER_ONLY: "true"
+          WEATHER_TABLE: !Ref Forecasts
           APP_TABLE: !Ref DemoData
           ASSISTANT_ISSUER: !If [AccountEnabled, !Ref AssistantIssuer, '']
           BEDROCK_REGION: !Ref BedrockRegion
@@ -401,6 +408,18 @@ Resources:
             - Effect: Allow
               Action: ['dynamodb:GetItem','dynamodb:PutItem','dynamodb:Query']
               Resource: !GetAtt DemoData.Arn
+            - Effect: Allow
+              Action: ['dynamodb:GetItem','dynamodb:PutItem']
+              Resource: !GetAtt Forecasts.Arn
+            - !If
+              - UseCognito
+              - Effect: Allow
+                Action: ['dynamodb:GetItem','dynamodb:PutItem','dynamodb:DeleteItem']
+                Resource: !GetAtt AccountData.Arn
+                Condition:
+                  ForAllValues:StringLike:
+                    dynamodb:LeadingKeys: ['health#*']
+              - !Ref AWS::NoValue
             - Effect: Allow
               Action: secretsmanager:GetSecretValue
               Resource: !Sub 'arn:${AWS::Partition}:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:${ApiSecretName}-??????'
@@ -450,6 +469,27 @@ Resources:
                     bedrock:InferenceProfileArn: !Sub 'arn:${AWS::Partition}:bedrock:${BedrockRegion}:${AWS::AccountId}:inference-profile/${InferenceProfileId}'
               - !Ref AWS::NoValue
       Events:
+        ConsumerGET:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Method: GET
+            Path: /consumer
+            Auth: {Authorizer: AssistantJWT, AuthorizationScopes: [openid]}
+        ConsumerPOST:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Method: POST
+            Path: /consumer
+            Auth: {Authorizer: AssistantJWT, AuthorizationScopes: [openid]}
+        ConsumerDELETE:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Method: DELETE
+            Path: /consumer
+            Auth: {Authorizer: AssistantJWT, AuthorizationScopes: [openid]}
         Plan:
           Type: HttpApi
           Properties: {ApiId: !Ref Api, Method: POST, Path: /plan}

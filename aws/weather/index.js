@@ -110,7 +110,7 @@ async function route(event, { cache, now = Date.now(), request, trace = {} }) {
     },
     body: JSON.stringify(data),
   });
-  const city = event.queryStringParameters?.city ?? "pune";
+  const city = event.queryStringParameters?.city ?? (process.env.REQUIRE_CITY==="true"?null:"pune");
   if (!getCity(city)) {
     trace.errorCode = "UNKNOWN_CITY";
     return reply(400, { error: "Unknown city" });

@@ -5,7 +5,7 @@ import {
   allowedFestivals,
   festivalMenus,
 } from "./core/src/planning/festivals.js";
-import { regionFoods } from "./core/src/planning/regionalFoods.js";
+import { regionForSeason } from "./core/src/planning/regionalFoods.js";
 import { callTool } from "./bedrock.js";
 import { sharedCache } from "./cache.js";
 import {
@@ -19,14 +19,6 @@ import {
 const produce = Object.keys(foods).filter((n) =>
   ["Vegetables", "Fruit"].includes(foods[n].category),
 );
-// A date inside each season, to read the rules table.
-const sampleDate = {
-  winter: "2026-01-15",
-  summer: "2026-04-15",
-  monsoon: "2026-07-15",
-  transitional: "2026-10-15",
-};
-
 export async function generateRegionalAndFestive({
   city,
   season,
@@ -40,7 +32,7 @@ export async function generateRegionalAndFestive({
 }) {
   const place = getCity(city);
   const banned = new Set([...exclude, ...blockedFoods]);
-  const table = regionFoods(city, sampleDate[season]);
+  const table = regionForSeason(city, season);
   const fallback = {
     available: null,
     inSeason: table

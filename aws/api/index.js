@@ -303,6 +303,15 @@ export async function route(event, store, model = converse, io = {}) {
   return agentRoute(event, store, model, body, send);
 }
 export async function handler(event) {
+  if (event.rawPath === "/consumer") {
+    const start=Date.now(),trace={};
+    const {consumer}=await import("./consumer.js");
+    const response=await consumer(event,await storage(),{trace});
+    console.log(JSON.stringify({route:"/consumer",status:response.statusCode,requestId:event.requestContext?.requestId,durationMs:Date.now()-start,...trace}));
+    return response;
+  }
+  if(process.env.CONSUMER_ONLY==="true" && event.source!=="aws.events")
+    return {statusCode:404,body:'{"code":"NOT_FOUND"}'};
   try {
     return await route(event, await storage());
   } catch {

@@ -73,8 +73,8 @@ export async function accountStore(owner) {
           {
             ConditionCheck: {
               ...params("consent"),
-              ConditionExpression: "#permission = :yes",
-              ExpressionAttributeNames: { "#permission": permission },
+              ConditionExpression: sort==="workspace"?"#permission = :yes AND #ai = :yes":"#permission = :yes",
+              ExpressionAttributeNames: { "#permission": permission, ...(sort==="workspace"?{"#ai":"ai"}:{}) },
               ExpressionAttributeValues: { ":yes": { BOOL: true } },
             },
           },

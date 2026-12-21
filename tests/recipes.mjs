@@ -227,6 +227,7 @@ console.log(
 import { build } from "vite";
 import { JSDOM } from "jsdom";
 const bundle = await build({
+  mode: "fixtures",
   logLevel: "error",
   envFile: false,
   define: {

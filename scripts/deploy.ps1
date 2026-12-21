@@ -6,7 +6,10 @@ param(
   [string]$WebOrigin,
   [switch]$Deploy,
   [switch]$Create,
-  [switch]$EnablePlanningAI,
+  [ValidatePattern('^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$')][string]$LoginPrefix,
+  [ValidatePattern('^([a-z0-9-]+\.)?amazon\.nova-[a-z0-9.:-]+$')][string]$Nova,
+  [switch]$ApproveMeteredServices,
+  [switch]$ApproveCrossRegion,
   [switch]$UseManagedBucket,
   [string]$ArtifactBucket
 )
@@ -54,12 +57,28 @@ if ($Create) {
 }
 if (!$ArtifactBucket -and !$UseManagedBucket) { throw 'Choose an existing deployment bucket with -ArtifactBucket or explicitly use -UseManagedBucket.' }
 $storage = if ($ArtifactBucket) { @('--s3-bucket',$ArtifactBucket) } else { @('--resolve-s3') }
-$ai = $EnablePlanningAI.IsPresent.ToString().ToLowerInvariant()
-if ($EnablePlanningAI) {
-  Write-Warning 'The public route can spend credits. Verify Budgets alerts and global inference permissions before confirming.'
-  $null = Invoke-MausamAws bedrock get-inference-profile --inference-profile-identifier global.amazon.nova-2-lite-v1:0
+if ($template -ne 'template') { throw 'Standalone planning stacks require a reviewed migration. No changes made.' }
+if (!$LoginPrefix -or !$Nova -or !$ApproveMeteredServices -or $WebOrigin -notlike 'https://*') {throw 'Review costs, then specify HTTPS origin, login prefix, Nova ID and -ApproveMeteredServices.'}
+if (!$Create) {
+  $prior = (Invoke-MausamAws cloudformation describe-stacks --stack-name $Stack).Stacks[0].Parameters
+  $oldDomain = ($prior | Where-Object ParameterKey -eq 'LoginPrefix').ParameterValue
+  if ($oldDomain -and $oldDomain -ne $LoginPrefix) {throw 'Reuse existing Cognito domain.'}
 }
-$source = "aws/$template.yaml"
+$parameters = @("WebOrigin=$WebOrigin","LoginPrefix=$LoginPrefix","CallbackUrl=$WebOrigin/","LogoutUrl=$WebOrigin/",'EnableAccounts=true','EnableCloudReports=true','EnablePlanningAI=false','BedrockRegion=ap-south-1','WarmWeatherCache=false','WarmPriceCache=false')
+if ($Nova -like 'amazon.*') {
+  $info = (Invoke-MausamAws bedrock get-foundation-model --model-identifier $Nova).modelDetails
+  if ($info.modelId -ne $Nova -or $info.inferenceTypesSupported -notcontains 'ON_DEMAND') {throw 'Choose an on-demand model or system inference profile.'}
+  if ($prior | Where-Object { $_.ParameterKey -eq 'InferenceProfileId' -and $_.ParameterValue }) {throw 'Stack uses an inference profile. Review migration before changing model type.'}
+  $parameters += "ModelId=$Nova"
+} else {
+  $profile = Invoke-MausamAws bedrock get-inference-profile --inference-profile-identifier $Nova
+  $arns = @($profile.models.modelArn)
+  if (!$ApproveCrossRegion -or $profile.status -ne 'ACTIVE' -or $profile.type -ne 'SYSTEM_DEFINED' -or !$arns[0]) {throw 'Review active system profile destinations and specify -ApproveCrossRegion.'}
+  $parameters += @("InferenceProfileId=$Nova","ProfileModelArns=$($arns -join ',')")
+}
+$source = "aws/template.yaml"
+npm.cmd run test:consumer
+Assert-MausamExit
 node tests/release.mjs
 Assert-MausamExit
 node aws/plan/sync.cjs --check
@@ -68,20 +87,23 @@ sam validate --lint -t $source --region $Region
 Assert-MausamExit
 sam build -t $source --region $Region
 Assert-MausamExit
-sam deploy --template-file .aws-sam/build/template.yaml --stack-name $Stack --region $Region @storage --capabilities CAPABILITY_IAM --confirm-changeset --no-fail-on-empty-changeset --parameter-overrides "WebOrigin=$WebOrigin" "EnablePlanningAI=$ai" "WarmWeatherCache=false"
+sam deploy --template-file .aws-sam/build/template.yaml --stack-name $Stack --region $Region @storage --capabilities CAPABILITY_IAM --confirm-changeset --no-fail-on-empty-changeset --parameter-overrides @parameters
 Assert-MausamExit
 $deployed = (Invoke-MausamAws cloudformation describe-stacks --stack-name $Stack).Stacks[0]
 $endpoint = ($deployed.Outputs | Where-Object OutputKey -eq 'ApiBase').OutputValue
 if ($endpoint -notmatch '^https://[a-z0-9]+\.execute-api\.ap-south-1\.amazonaws\.com/?$') { throw 'Unexpected API output. Check CloudFormation.' }
-if ($template -eq 'template') {
-  $env:VITE_API_BASE = $endpoint
-  $env:VITE_PLAN_API_BASE = ''
-} else {
-  $env:VITE_PLAN_API_BASE = $endpoint
-}
-Write-Host "ApiBase $endpoint"
-node scripts/smoke.mjs $endpoint $template $ai
+$outputs = @{}
+foreach ($item in $deployed.Outputs) { $outputs[$item.OutputKey] = $item.OutputValue }
+foreach ($key in @('AccountIssuer','AccountDomain','AccountClientId','ReportApiBase')) {if (!$outputs[$key]) {throw "Missing $key"}}
+$env:VITE_ACCOUNT_ISSUER = $outputs.AccountIssuer
+$env:VITE_ACCOUNT_DOMAIN = $outputs.AccountDomain
+$env:VITE_ACCOUNT_CLIENT = $outputs.AccountClientId
+$env:VITE_ACCOUNT_CALLBACK = "$WebOrigin/"
+$env:VITE_ACCOUNT_LOGOUT = "$WebOrigin/"
+$env:VITE_API_BASE = $endpoint
+$env:VITE_REPORT_API = $outputs.ReportApiBase
+node scripts/smoke.mjs $endpoint $env:VITE_REPORT_API $WebOrigin
 Assert-MausamExit
 npm.cmd run build
 Assert-MausamExit
-Write-Host 'Backend smoke checks passed. Publish dist to your existing site, then check its origin in a fresh browser session.'
+Write-Host 'Anonymous access checks passed. Verify signed-in services after publishing dist.'

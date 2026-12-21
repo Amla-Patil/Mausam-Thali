@@ -54,18 +54,14 @@ const substitutes = {
   Spinach: ["Methi", "Beetroot", "Cabbage"],
 };
 
-export function seasonOf(date) {
-  const month = Number(/^\d{4}-(\d{2})-\d{2}$/.exec(date ?? "")?.[1]);
-  if (!(month >= 1 && month <= 12)) return null;
-  if (month >= 11 || month <= 2) return "winter";
-  if (month <= 5) return "summer";
-  return month <= 9 ? "monsoon" : "transitional";
-}
-
+import {seasonOf} from "./season.js";
+export {seasonOf};
 // inSeason, when given, is a validated list that replaces the table for vegetables and fruit.
 export function regionFoods(city, date, inSeason) {
-  const region = getCity(city)?.region,
-    season = seasonOf(date);
+  return regionForSeason(city,seasonOf(date),inSeason);
+}
+export function regionForSeason(city,season,inSeason){
+ const region=getCity(city)?.region;
   if (!region || !season) return null;
   const fresh = (n) => ["Vegetables", "Fruit"].includes(foods[n].category);
   const table = out[region][season];

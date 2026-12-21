@@ -3,7 +3,7 @@ const fs = require("node:fs");
 fs.mkdirSync("aws/api/core", { recursive: true });
 for (const file of [
   "planner.js",
-  "biomarkers.js",
+  "biomarkers.js", "labs.js",
   "healthSafety.js",
   "clinical-policy.json",
   "mealRules.js",
@@ -25,3 +25,4 @@ fs.copyFileSync("aws/weather/provider.mjs", "aws/api/provider.mjs");
 // provider.mjs imports ./cities.mjs, so both deployment folders need it.
 for (const dir of ["aws/weather", "aws/api"])
   fs.copyFileSync("src/planning/cities.js", dir + "/cities.mjs");
+fs.copyFileSync("aws/weather/index.js","aws/api/weather.cjs");

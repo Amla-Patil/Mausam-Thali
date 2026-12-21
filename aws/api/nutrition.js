@@ -2,6 +2,8 @@ import { FoodError, once, providerJson, requireData } from "./foodProvider.js";
 
 // Exact generic descriptions only. Do not infer a plant part or cooked state from search rank.
 const descriptions = {
+  Oats: ["Oats"],
+  Rice: ["Rice, white, long-grain, regular, raw, unenriched"],
   Tomato: [
     "Tomatoes, red, ripe, raw, year round average",
     "Tomatoes, red, ripe, raw",

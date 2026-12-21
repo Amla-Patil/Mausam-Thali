@@ -4,7 +4,7 @@ import {
   InMemoryWebStorage,
   Log,
 } from "oidc-client-ts";
-import { API_BASE } from "./services.js";
+const API_BASE=import.meta.env?.VITE_API_BASE || "";
 
 export const defaults = { history: false, reports: false, ai: false };
 export function configuration(
@@ -53,14 +53,14 @@ export function configuration(
     api: api.replace(/\/$/, ""),
   };
 }
-export async function createLogin(config) {
+export async function createLogin(config, intent = "login") {
   Log.setLevel(Log.NONE);
   const manager = new UserManager({
     authority: config.authority,
     client_id: config.client,
     redirect_uri: config.callback,
     response_type: "code",
-    scope: "openid email",
+    scope: "openid email aws.cognito.signin.user.admin",
     disablePKCE: false,
     userStore: new WebStorageStateStore({ store: new InMemoryWebStorage() }),
     stateStore: new WebStorageStateStore({
@@ -69,13 +69,14 @@ export async function createLogin(config) {
     }),
     staleStateAgeInSeconds: 600,
     redirectMethod: "replace",
-    automaticSilentRenew: false,
+    automaticSilentRenew: true,
+    accessTokenExpiringNotificationTimeInSeconds:90,
     monitorSession: false,
     loadUserInfo: false,
     requestTimeoutInSeconds: 12,
     metadata: {
       issuer: config.authority,
-      authorization_endpoint: config.domain + "/oauth2/authorize",
+      authorization_endpoint: config.domain + ({signup:"/signup",recover:"/forgotPassword"}[intent] || "/oauth2/authorize"),
       token_endpoint: config.domain + "/oauth2/token",
       revocation_endpoint: config.domain + "/oauth2/revoke",
       jwks_uri: config.authority + "/.well-known/jwks.json",
@@ -106,6 +107,15 @@ export async function authenticate(
       user.expires_at * 1000 <= Date.now()
     )
       throw Error();
+    const subject=user.profile?.sub;
+    manager.events?.addUserLoaded(next=>{
+      if(!user) return;
+      if(!next.access_token || !subject || next.profile?.sub!==subject || !Number.isFinite(next.expires_at)){
+        close(); onExpired(); return;
+      }
+      user=next;
+    });
+    manager.events?.addSilentRenewError(()=>{if(user){close();onExpired()}});
     const token = () => {
       if (!user || user.expires_at * 1000 <= Date.now()) throw Error();
       return user.access_token;
@@ -126,14 +136,20 @@ export async function authenticate(
         referrerPolicy: "no-referrer",
         signal: AbortSignal.any([
           abort.signal,
-          AbortSignal.timeout(path === "/account/data" ? 28000 : 10000),
+          AbortSignal.timeout(path.startsWith("/consumer") || path === "/account/data" ? 29000 : 14000),
         ]),
       });
       if (res.status === 401) {
         close();
         onExpired();
       }
-      if (!res.ok) throw Error();
+      if (!res.ok) {
+        const error = new Error("Request failed");
+        error.status=res.status;
+        const body=await res.json().catch(()=>null);
+        error.code=body?.code;
+        throw error;
+      }
       const result = await res.json();
       if (!user || (method === "DELETE" && result.deleted !== true))
         throw Error();
@@ -141,11 +157,14 @@ export async function authenticate(
     }
     const consent = await api("/consent");
     if (!isConsent(consent)) throw Error();
-    const expires = user.expires_at * 1000;
+
     return {
       api,
       token,
-      expires,
+      expiresAt:()=>user?.expires_at*1000,
+      async deleteIdentity(){
+ const response=await request(config.authority.split("/").slice(0,3).join("/")+"/",{method:"POST",redirect:"error",credentials:"omit",headers:{"Content-Type":"application/x-amz-json-1.1","X-Amz-Target":"AWSCognitoIdentityProviderService.DeleteUser"},body:JSON.stringify({AccessToken:token()}),signal:AbortSignal.timeout(12000)}); if(!response.ok)throw Error("Deletion failed");
+      },
       consent,
       close,
       async logout() {

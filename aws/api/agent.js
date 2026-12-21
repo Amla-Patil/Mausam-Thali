@@ -37,7 +37,7 @@ export async function converse({ category, input }, send) {
         content: [
           {
             text:
-              "Call exactly one planner tool. Use these arguments unchanged. " +
+              "Choose the best allowed read-only tool to answer this intent. Use only the supplied food and day identifiers. " +
               definitions[category][1] +
               " " +
               JSON.stringify(input),

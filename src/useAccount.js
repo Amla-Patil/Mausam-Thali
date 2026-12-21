@@ -53,7 +53,7 @@ export function useAccount() {
           setUser(active);
           reset((n) => n + 1);
         } catch {
-          clear("Unable to verify sign-in. Guest mode is available.");
+          clear("Unable to verify sign-in. Please try again.");
         } finally {
           setLoading(false);
         }
@@ -71,20 +71,20 @@ export function useAccount() {
       clear("Session expired. Please sign in again.");
     }
     function check(e) {
-      if (e.persisted || Date.now() >= user.expires) expire();
+      if (e.persisted || Date.now() >= user.expiresAt()) expire();
     }
-    const timer = setTimeout(expire, Math.max(0, user.expires - Date.now()));
+    const timer = setInterval(()=>check({}), 10000);
     window.addEventListener("pageshow", check);
     document.addEventListener("visibilitychange", check);
     return () => {
-      clearTimeout(timer);
+      clearInterval(timer);
       window.removeEventListener("pageshow", check);
       document.removeEventListener("visibilitychange", check);
     };
   }, [user]);
-  async function login() {
+  async function login(intent="login") {
     if (!config || !connected) return "Account service unavailable.";
-    const manager = await createLogin(config);
+    const manager = await createLogin(config,intent);
     await manager.signinRedirect({
       prompt: "login",
       nonce: crypto.randomUUID(),

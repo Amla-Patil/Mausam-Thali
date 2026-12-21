@@ -7,7 +7,7 @@ const same = (file) => [file, file];
 const files = [
   ...[
     "planner.js",
-    "biomarkers.js",
+    "biomarkers.js", "labs.js",
     "healthSafety.js",
     "clinical-policy.json",
     "mealRules.js",
@@ -22,7 +22,7 @@ const files = [
     "planning/replan.js",
     "planning/optimizer.js",
     "planning/prep.js",
-    "planning/regionalFoods.js",
+    "planning/regionalFoods.js", "planning/season.js",
     "planning/festivals.js",
     "planning/exercise.js",
     "planning/substituteRules.js",

@@ -1,4 +1,4 @@
-import { labs } from "../data.js";
+import { labs } from "../labs.js";
 
 // Match the label first so digits in 25-OH and B12 cannot become results.
 const patterns = [

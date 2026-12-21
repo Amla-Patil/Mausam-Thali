@@ -1,6 +1,6 @@
 // What the sky should look like. Visual only: never an input to health or exercise rules.
 import { kind } from "../conditions.js";
-import { seasonOf } from "./regionalFoods.js";
+import { seasonOf } from "./season.js";
 
 const minutes = (clock) =>
   Number(clock.slice(0, 2)) * 60 + Number(clock.slice(3, 5));

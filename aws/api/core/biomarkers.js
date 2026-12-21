@@ -1,4 +1,4 @@
-import { labs } from "./data.js";
+import { labs } from "./labs.js";
 
 // Unit labels are for transcription only. Only the original policy has stop rules.
 const panels = {

@@ -371,4 +371,4 @@ export async function observe(event, context, deps = {}, log = console.log) {
   return response;
 }
 
-export const handler = (event, context) => observe(event, context);
+export const handler = (event, context) => process.env.CONSUMER_ONLY==="true" ? {statusCode:404,body:'{"code":"NOT_FOUND"}'}:observe(event, context);

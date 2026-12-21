@@ -1,6 +1,6 @@
 // Emit an additional, portable single-file build for double-click demos.
 const fs = require("node:fs");
-const read = (file) => fs.readFileSync("dist/" + file, "utf8");
+const read = (file) => fs.readFileSync("dist-fixtures/" + file, "utf8");
 const html = read("index.html")
   .replace(
     /<link [^>]*href="\.\/([^"]+\.css)"[^>]*>/g,
@@ -34,12 +34,12 @@ async function writeOffline() {
       "\n// PDF.js worker converted to a classic script for offline use.",
   });
   const assets = fs
-    .readdirSync("dist/report-assets")
+    .readdirSync("dist-fixtures/report-assets")
     .map((name) => {
       const data = (
         name === "pdf.worker.mjs"
           ? Buffer.from(code)
-          : fs.readFileSync("dist/report-assets/" + name)
+          : fs.readFileSync("dist-fixtures/report-assets/" + name)
       ).toString("base64");
       return (
         '<script type="application/octet-stream" id="report-' +

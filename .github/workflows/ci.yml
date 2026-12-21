@@ -20,6 +20,7 @@ jobs:
       - run: npm run lint
       - run: npm audit --omit=dev --audit-level=high
       - run: npm test
+      - run: npm run test:consumer
       - run: node tests/release.mjs
       - name: API core is in sync
         run: git diff --exit-code aws/api/core aws/api/provider.mjs aws/api/cities.mjs

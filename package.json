@@ -5,9 +5,11 @@
   "scripts": {
     "dev": "vite",
     "lint": "prettier --check src/useSky.js src/Landscape.jsx src/Seasons.jsx src/planning/ui/PlanningApp.jsx src/planning/ui/WeatherScene.jsx src/planning/prep.js tests/release.mjs scripts/smoke.mjs && node --check aws/plan/index.js",
-    "build": "vite build && node scripts/offline.cjs",
+    "build": "vite build && node scripts/verify-production.mjs",
+    "build:fixtures": "vite build --mode fixtures && node scripts/offline.cjs",
+    "test:consumer": "node tests/consumer.mjs",
     "preview": "vite preview",
-    "test": "npm run sync && npm run build && node tests/run.cjs && node tests/studio.mjs && node tests/mandi.mjs && node tests/recipes.mjs && node tests/health.mjs && node tests/reports.mjs && node tests/assistant.mjs && node tests/account.mjs && node tests/partial.mjs && node tests/panels.mjs && node tests/integration.mjs",
+    "test": "npm run sync && npm run build:fixtures && node tests/run.cjs && node tests/studio.mjs && node tests/mandi.mjs && node tests/recipes.mjs && node tests/health.mjs && node tests/reports.mjs && node tests/assistant.mjs && node tests/account.mjs && node tests/partial.mjs && node tests/panels.mjs && node tests/integration.mjs",
     "weather": "npm run api",
     "sync": "node scripts/sync.cjs",
     "api": "npm run sync && node aws/local.cjs"
