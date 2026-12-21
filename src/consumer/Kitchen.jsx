@@ -88,6 +88,15 @@ export function Kitchen({account}){
   }catch(err){tell(failures[err.code]||"Unable to generate a verified week. Check your saved week before retrying.")}
   finally{wait(false)}
  }
+ async function swap(index,id,version){
+  if(busy||pending||locks.includes(index)||!saved||!consent.history||!consent.ai)throw Error();
+  wait(true);tell("");
+  try{
+   const result=await user.api("/consumer","POST",{action:"swapRecipe",index,id,version,createdAt:workspace.createdAt});
+   if(!result.saved||result.workspace?.plan?.meals?.[index]?.recipe?.id!==id)throw Error();
+   show(result.workspace);tell("Recipe saved. Shopping quantities and available totals updated.");
+  }finally{wait(false)}
+ }
  async function permission(name){
   wait(true);
   try{const result=await user.api("/consent","PUT",{[name]:!consent[name]});
@@ -133,7 +142,7 @@ export function Kitchen({account}){
  {Object.entries({conditions:"I need medical or pregnancy-specific nutrition advice",limitations:"I have movement limitations"}).map(([k,label])=><label className="check" key={k}><input type="checkbox" checked={!!p.health[k]?.length} onChange={e=>update({health:{...p.health,[k]:e.target.checked?["declared"]:[]}})}/>{label}</label>)}
  <details><summary>Market and grocery prices</summary>
  <p>{Object.keys(market).length?"Agmarknet wholesale observations · "+city:"No verified wholesale quotes available."} Enter prices you actually pay in ₹/kg. Missing prices stay unavailable.</p>
- <div className="fields">{["Oats","Jowar","Rice","Bajra","Ragi","Moong","Masoor","Paneer","Eggs","Chicken","Fish","Carrot","Spinach","Peas","Tomato","Cabbage","Cauliflower","Beetroot","Methi","Guava","Orange","Banana","Pomegranate","Amla"].map(n=><label key={n}>{n} {market[n]&&" · ₹"+market[n].rate+" · "+market[n].date}<input type="number" min=".01" max="100000" step=".01" value={p.rates[n]??""} onChange={e=>{const rates={...p.rates};if(e.target.value)rates[n]=+e.target.value;else delete rates[n];update({rates})}}/></label>)}</div></details>
+ <div className="fields">{["Oats","Jowar","Rice","Bajra","Ragi","Moong","Masoor","Paneer","Eggs","Chicken","Fish","Carrot","Spinach","Peas","Tomato","Cabbage","Cauliflower","Beetroot","Methi","Guava","Orange","Banana","Pomegranate","Amla"].map(n=><label key={n}>{n} {market[n]&&" · ₹"+market[n].rate+" · "+market[n].date+" · "+market[n].names.join(", ")}<input type="number" min=".01" max="100000" step=".01" value={p.rates[n]??""} onChange={e=>{const rates={...p.rates};if(e.target.value)rates[n]=+e.target.value;else delete rates[n];update({rates})}}/></label>)}</div></details>
  </fieldset>
  <Reports user={{...user,consent}} disabled={busy} reports={p.reports} update={reports=>update({reports})} pending={pending} setPending={setPending}/>
  <fieldset disabled={busy}><legend>Privacy and planning</legend>
@@ -141,7 +150,7 @@ export function Kitchen({account}){
  <label className="check"><input type="checkbox" checked={confirm} onChange={e=>approve(e.target.checked)}/>I confirm these inputs and consent to the safety check. This is general food planning, not medical advice.</label>
  <button className="primary" disabled={!active||feed.stale||!confirm||pending||!consent.ai}>{busy?"Working…":workspace?"Regenerate my week":"Create my week"}</button></fieldset></form>
  <p role="status">{notice}</p>
- {workspace&&!pending&&<Week workspace={workspace} locks={locks} setLocks={pin} saved={saved} exclude={food=>update({health:{...p.health,exclusions:[...new Set([...(p.health.exclusions||[]),food])]}})}/>}
+ {workspace&&!pending&&<Week api={user.api} swap={swap} disabled={busy} workspace={workspace} locks={locks} setLocks={pin} saved={saved&&consent.history&&consent.ai} exclude={food=>update({health:{...p.health,exclusions:[...new Set([...(p.health.exclusions||[]),food])]}})}/>}
  <footer className="panel"><button disabled={busy||pending} onClick={read}>Reload saved week</button>
  <button disabled={busy||pending} onClick={()=>remove(false)}>Delete saved data</button>
  <button disabled={busy||pending} onClick={()=>remove(true)}>Delete account</button></footer>

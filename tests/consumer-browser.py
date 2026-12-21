@@ -2,7 +2,7 @@
 import os
 import uuid
 from datetime import date
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import sync_playwright, expect
 with sync_playwright() as pw:
     browser=pw.chromium.launch(executable_path=os.getenv("CHROMIUM_PATH","/usr/bin/chromium"),args=["--no-sandbox"])
     pages=[]
@@ -31,8 +31,10 @@ with sync_playwright() as pw:
         assert label("Hemoglobin ·").first.input_value()==str(level)
         label("Report date").fill(str(date.today()))
         click("I checked")
-        label("Allow Nova").check()
-        label("Save my preferences").check()
+        label("Allow Nova").click()
+        expect(label("Allow Nova")).to_be_checked()
+        label("Save my preferences").click()
+        expect(label("Save my preferences")).to_be_checked()
         label("I confirm these").check()
         click("Create my week")
         p.get_by_text("Your week is saved.",exact=True).wait_for()
@@ -41,6 +43,35 @@ with sync_playwright() as pw:
         p.get_by_text(city+" · Your week",exact=True).wait_for()
         assert label("Weekly budget").input_value()==str(budget)
         assert ("Oats" in p.locator("article h3").first.inner_text())==(city=="Delhi")
+        p.get_by_text("Foodoscope recipes",exact=True).first.click()
+        click("Browse recipes")
+        label("Preview a recipe").select_option("23")
+        p.get_by_text("Steam the vegetables.",exact=True).wait_for()
+        p.get_by_role("button",name="USDA nutrition · Carrot").first.click()
+        p.get_by_text("Carrot · USDA per 100 g",exact=True).wait_for()
+        p.get_by_text("Preview only",exact=False).wait_for()
+        assert p.get_by_role("button",name="Swap in this recipe and save").count()==0
+        assert "Test market" in p.locator("body").text_content()
+        if city=="Delhi":
+            label("Weekly budget").fill("0")
+            label("I consent to processing").check()
+            click("Enter manually")
+            label("Report date").fill(str(date.today()))
+            for marker,num in [("Vitamin D",30),("Vitamin B12",650),("LDL",70),("Fasting glucose",90),("TSH",3)]:
+                label(marker+" ·").first.fill(str(num))
+            click("I checked")
+            label("I confirm these").check()
+            click("Create my week")
+            p.get_by_text("Your week is saved.",exact=True).wait_for()
+            p.get_by_text("Foodoscope recipes",exact=True).first.click()
+            click("Browse recipes")
+            label("Preview a recipe").select_option("23")
+            click("Swap in this recipe and save")
+            p.get_by_text("Recipe saved.",exact=False).wait_for()
+            click("Reload saved week")
+            p.get_by_text("Carrot and tomato bowl",exact=True).wait_for()
+            assert "Test market" in p.locator("body").inner_text()
+            print("PASS Foodoscope selection, USDA lookup, Agmarknet shopping and reload")
         print("PASS",width,city,"digital PDF, confirmation, generation, saved week")
     pages[0].on("dialog",lambda d:d.accept())
     pages[0].get_by_role("button",name="Delete saved data").click()

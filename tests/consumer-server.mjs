@@ -1,9 +1,10 @@
+import {foodFixtures} from "./food-fixtures.mjs";
 // Loopback only. Replace the session hook, keep the actual React screens and API handlers.
 import {createServer} from "vite";
 import {fixtures,event,store,forecast} from "./consumer-fixtures.mjs";
 import {consumer} from "../aws/api/consumer.js";
 import {accountRoute} from "../aws/api/account.js";
-const deps=fixtures();
+const deps={...fixtures(),...foodFixtures};
 const server=await createServer({server:{host:"127.0.0.1",port:5196,strictPort:true},plugins:[{
 name:"isolated-sessions",enforce:"pre",
 transform(code,id){if(id.endsWith("/src/useAccount.js"))return `

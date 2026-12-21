@@ -40,11 +40,11 @@ export function checkProfile(p){
 }
 export function marketRates(p,market,now){
  const rates={};
- if(p.city==="Pune" && market?.source==="Agmarknet" && Date.parse(market.expiresAt)>now){
+ if(market?.city===p.city && market.source==="Agmarknet" && Date.parse(market.expiresAt)>now){
   for(const [food,q] of Object.entries(market.prices||{})){
     const age=now-Date.parse(q.date+"T00:00:00+05:30");
-    if(ingredients.includes(food)&&!q.unitAssumed&&age>=0&&age<72*3600000&&Number.isFinite(q.rate)&&q.rate>0&&q.marketCount>0)
-     rates[food]={rate:q.rate,date:q.date,source:"Agmarknet wholesale",markets:q.marketCount};
+    if(ingredients.includes(food)&&q.unitAssumed===false&&q.unit==="INR/kg"&&q.district===p.city&&age>=0&&age<72*3600000&&Number.isFinite(q.rate)&&q.rate>0&&q.marketCount>0)
+     rates[food]={rate:q.rate,date:q.date,source:"Agmarknet wholesale",markets:q.marketCount,names:q.markets,commodities:q.commodities};
   }
  }
  for(const [food,rate] of Object.entries(p.rates))rates[food]={rate,source:"Your price",date:dateAt(now)};
