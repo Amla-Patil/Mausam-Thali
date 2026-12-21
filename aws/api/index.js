@@ -5,6 +5,7 @@ import { FoodError } from "./foodProvider.js";
 import { agentRoute, converse } from "./agent.js";
 import { buildPlan, assess } from "./core/planner.js";
 import { foods } from "./core/data.js";
+import { getCity } from "./cities.mjs";
 import { getPrices } from "./prices.js";
 
 // Lambda provides AWS SDK v3. Lazy imports keep local and offline tests independent.
@@ -230,6 +231,8 @@ export async function route(event, store, model = converse, io = {}) {
         JSON.stringify({
           event: path === "/nutrition" ? "nutrition" : "recipe",
           status,
+          category: e instanceof FoodError ? e.category : "unknown",
+          upstream: e instanceof FoodError ? e.upstream : undefined,
         }),
       );
       return send(status, {
@@ -238,8 +241,27 @@ export async function route(event, store, model = converse, io = {}) {
       });
     }
   }
-  if (event.source === "aws.events" || (path === "/prices" && method === "GET"))
-    return send(200, await getPrices(store, !!event.source));
+  if (
+    event.source === "aws.events" ||
+    (path === "/prices" && method === "GET")
+  ) {
+    const q = event.queryStringParameters ?? {};
+    const city = getCity(q.city ?? "Pune");
+    if (!city || Object.keys(q).some((k) => k !== "city"))
+      return send(400, { error: "Unsupported market" });
+    return send(
+      200,
+      await getPrices(
+        store,
+        !!event.source,
+        io.secrets
+          ? async () => (await io.secrets("MANDI_KEY")).MANDI_KEY
+          : undefined,
+        io.request,
+        city.name,
+      ),
+    );
+  }
   if (event.body?.length > 64000 || event.isBase64Encoded) return bad();
   let body;
   try {

@@ -2,6 +2,10 @@ import { FoodError, once, providerJson, requireData } from "./foodProvider.js";
 
 // Exact generic descriptions only. Do not infer a plant part or cooked state from search rank.
 const descriptions = {
+  Oats: ["Oats"],
+  Til: ["Seeds, sesame seeds, whole, dried"],
+  Rajma: ["Beans, kidney, all types, mature seeds, raw"],
+
   Tomato: [
     "Tomatoes, red, ripe, raw, year round average",
     "Tomatoes, red, ripe, raw",
@@ -51,14 +55,19 @@ const fields = {
   "Saturated fat": [[1258], "g"],
 };
 const types = ["Foundation", "SR Legacy"];
+const normalize = (value) =>
+  typeof value === "string"
+    ? value
+        .toLowerCase()
+        .trim()
+        .replace(/[,\s]+/g, " ")
+    : "";
 function matches(food, x) {
   return (
     types.includes(x?.dataType) &&
     Number.isSafeInteger(x.fdcId) &&
     x.fdcId > 0 &&
-    descriptions[food].some(
-      (d) => d.toLowerCase() === x.description?.trim().toLowerCase(),
-    )
+    descriptions[food].some((d) => normalize(d) === normalize(x.description))
   );
 }
 function nutrients(rows) {
@@ -84,10 +93,18 @@ function nutrients(rows) {
 }
 export async function cachedNutrition(food, store) {
   const hit = await store.read("fdc-v1:" + food);
-  return hit?.food === food && hit.expiresAt > Date.now() ? hit : null;
+  return hit?.food === food &&
+    hit.source === "USDA FoodData Central" &&
+    hit.basis === "100 g" &&
+    matches(food, hit) &&
+    hit.nutrients &&
+    hit.expiresAt > Date.now()
+    ? hit
+    : null;
 }
 export function nutrition(food, store, io = {}) {
-  if (!Object.hasOwn(descriptions, food)) throw new FoodError(404);
+  if (!Object.hasOwn(descriptions, food))
+    throw new FoodError(404, "unsupported");
   const key = "fdc-v1:" + food;
   return once(key, async () => {
     try {
@@ -98,17 +115,33 @@ export function nutrition(food, store, io = {}) {
     }
     const signal = AbortSignal.timeout(8000);
     const url = new URL("https://api.nal.usda.gov/fdc/v1/foods/search");
-    url.search = new URLSearchParams({
-      query: descriptions[food][0],
-      dataType: types.join(","),
-      pageSize: 25,
-    });
-    const data = await providerJson(url, io, signal);
-    requireData(Array.isArray(data.foods));
-    const match = data.foods
-      .filter((x) => matches(food, x))
-      .sort((a, b) => types.indexOf(a.dataType) - types.indexOf(b.dataType))[0];
-    if (!match) throw new FoodError(404);
+    let match;
+    // Keep alias retries and pagination inside one shared deadline.
+    for (const query of descriptions[food]) {
+      for (let pageNumber = 1; pageNumber <= 3; pageNumber++) {
+        url.search = new URLSearchParams({
+          query,
+          dataType: types.join(","),
+          pageSize: 50,
+          pageNumber,
+        });
+        const data = await providerJson(url, io, signal);
+        requireData(Array.isArray(data.foods));
+        match = data.foods
+          .filter((x) => matches(food, x))
+          .sort(
+            (a, b) => types.indexOf(a.dataType) - types.indexOf(b.dataType),
+          )[0];
+        if (
+          match ||
+          !data.foods.length ||
+          !(Number(data.totalPages) > pageNumber)
+        )
+          break;
+      }
+      if (match) break;
+    }
+    if (!match) throw new FoodError(404, "no_match");
     const detail = await providerJson(
       new URL("/fdc/v1/food/" + match.fdcId, url),
       io,

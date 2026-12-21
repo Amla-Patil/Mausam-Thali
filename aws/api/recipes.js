@@ -1,6 +1,6 @@
 import { foods } from "./core/data.js";
 import mapping from "./price-map.json" with { type: "json" };
-import { once, providerJson, requireData } from "./foodProvider.js";
+import { failed, once, providerJson, requireData } from "./foodProvider.js";
 const base = "https://api.foodoscope.com/recipe2-api/";
 function text(v, max = 150) {
   return typeof v === "string" || typeof v === "number"
@@ -52,6 +52,7 @@ export function ingredient(row) {
       : (row?.ingredient ??
           row?.Ingredient ??
           row?.ingredient_name ??
+          row?.ingredientName ??
           row?.ingredient_phrase ??
           row?.name),
   );
@@ -63,7 +64,11 @@ export function ingredient(row) {
       : null;
   const raw = text(row?.quantity ?? row?.Quantity ?? row?.amount);
   const unit = text(
-    row?.unit ?? row?.Unit ?? row?.measurement ?? row?.measurement_unit,
+    row?.unit ??
+      row?.Unit ??
+      row?.measurement ??
+      row?.measurement_unit ??
+      row?.measurementUnit,
   ).toLowerCase();
   const amount = quantity(raw);
   const factor = /^(g|gm|gms|grams?)$/.test(unit)
@@ -82,7 +87,7 @@ export function ingredient(row) {
       amount && factor && amount * factor <= 100000 ? amount * factor : null,
     diet: foods[food]?.diet ?? null,
     confidence: food ? "exact alias" : "unresolved",
-    season: food ? "winter catalogue" : null,
+    season: null,
     priceKey: Object.hasOwn(mapping, food) ? food : null,
   };
 }
@@ -96,16 +101,22 @@ function summary(row) {
   return { id, title };
 }
 export function normalizeRecipe(payload, id) {
-  const root = payload.data ?? payload.payload ?? payload;
-  const row = Array.isArray(root) ? root[0] : (root?.recipe ?? root);
+  const root = payload?.data ?? payload?.payload ?? payload;
+  const details = root?.recipe ?? root?.recipeData ?? root;
+  requireData(!Array.isArray(details) || details.length === 1);
+  const row = Array.isArray(details) ? details[0] : details;
+  requireData(row && ![payload, root, row].some(failed));
   const info = summary(row);
   requireData(info.id === id);
   const list =
     row.ingredients ??
     row.Ingredients ??
     root.ingredients ??
+    root.Ingredients ??
+    root.recipeIngredients ??
     payload.ingredients;
   requireData(Array.isArray(list) && list.length > 0 && list.length <= 80);
+  requireData(list.every((x) => !failed(x)));
   const ingredients = list.map(ingredient);
   requireData(ingredients.every((i) => i.name));
   const instructions =
@@ -115,6 +126,8 @@ export function normalizeRecipe(payload, id) {
     row.recipe_instructions ??
     row.RecipeInstructions ??
     root.instructions ??
+    root.Instructions ??
+    root.recipeInstructions ??
     payload.instructions;
   const steps = (Array.isArray(instructions) ? instructions : [instructions])
     .flatMap((x) => x?.steps ?? x)
@@ -122,7 +135,10 @@ export function normalizeRecipe(payload, id) {
     .map((x) => text(x?.instruction ?? x?.instructions ?? x?.step ?? x, 5000))
     .filter(Boolean);
   const servings = quantity(
-    row.servings ?? row.Servings ?? row.number_of_servings,
+    row.servings ??
+      row.Servings ??
+      row.number_of_servings ??
+      row.numberOfServings,
   );
   const diet = ingredients.some((i) => !i.food)
     ? null
@@ -140,6 +156,23 @@ export function normalizeRecipe(payload, id) {
         ) && text(v),
     )
     .map(([key, v]) => ({ key, value: text(v) }));
+  if (row.nutrition && typeof row.nutrition === "object") {
+    requireData(!failed(row.nutrition));
+    for (const [key, v] of Object.entries(row.nutrition)) {
+      if (
+        !/^(calories?|energy|protein|carbohydrates?|fat|fiber|fibre)$/i.test(
+          key,
+        )
+      )
+        continue;
+      const amount = text(v?.amount ?? v?.value ?? v);
+      if (amount)
+        reported.push({
+          key: "Nutrition " + key,
+          value: [amount, text(v?.unit)].filter(Boolean).join(" "),
+        });
+    }
+  }
   return {
     ...info,
     source: "Foodoscope",
@@ -147,6 +180,9 @@ export function normalizeRecipe(payload, id) {
     steps,
     diet,
     reported,
+    basis:
+      text(row.nutrition_basis ?? row.nutritionBasis ?? row.nutrition?.basis) ||
+      null,
     servings:
       Number.isInteger(servings) && servings > 0 && servings <= 100
         ? servings
@@ -155,10 +191,15 @@ export function normalizeRecipe(payload, id) {
       row.prep_time ??
         row.Prep_time ??
         row.Preparation_time ??
-        row.preparation_time,
+        row.preparation_time ??
+        row.prepTime,
     ),
     cook: text(
-      row.cook_time ?? row.Cook_time ?? row.Cooking_time ?? row.cooking_time,
+      row.cook_time ??
+        row.Cook_time ??
+        row.Cooking_time ??
+        row.cooking_time ??
+        row.cookTime,
     ),
   };
 }
@@ -179,23 +220,32 @@ export function recipes(id, page, io = {}) {
       });
     const data = await providerJson(url, io, AbortSignal.timeout(6500));
     if (id) return normalizeRecipe(data, id);
+    const root = data.data ?? data.payload ?? data;
+    const rows = Array.isArray(root) ? root : (root?.recipes ?? root?.data);
+    const meta = data.meta ?? root?.meta ?? data.pagination ?? root?.pagination;
     requireData(
-      Array.isArray(data.data) &&
-        data.data.length <= 10 &&
-        data.meta &&
-        typeof data.meta === "object",
+      !failed(root) &&
+        Array.isArray(rows) &&
+        rows.length <= 10 &&
+        rows.every((r) => !failed(r)),
     );
+    if (meta?.currentPage != null)
+      requireData(Number(meta.currentPage) === page);
     const items = [
-      ...new Map(data.data.map(summary).map((x) => [x.id, x])).values(),
+      ...new Map(rows.map(summary).map((x) => [x.id, x])).values(),
     ];
-    const total = Number(data.meta.total ?? data.meta.totalRecords);
+    const total = Number(meta?.total ?? meta?.totalRecords);
     return {
       source: "Foodoscope",
       items,
       page,
       more:
         page < 5 &&
-        (Number.isFinite(total) ? page * 10 < total : data.data.length === 10),
+        (Number.isFinite(total)
+          ? page * 10 < total
+          : meta?.totalPages != null
+            ? page < Number(meta.totalPages)
+            : rows.length === 10),
     };
   });
 }
