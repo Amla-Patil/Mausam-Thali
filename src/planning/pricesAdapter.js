@@ -33,13 +33,13 @@ export async function getPrices(
     const url = new URL(base.replace(/\/+$/, "") + "/prices");
     url.searchParams.set("city", wanted.name.toLowerCase());
     const response = await request(url.href, {
-      signal: AbortSignal.timeout(5000),
+      signal: AbortSignal.timeout(11000),
       credentials: "omit",
     });
     if (!response.ok) return estimates();
     const data = await response.json();
     const { source, status, prices, expiresAt } = data;
-    // The current API ignores ?city= and returns Pune, so other cities must be echoed back.
+    // Only legacy Pune snapshots may omit city.
     const cityMatches =
       data.city === undefined
         ? wanted.name === "Pune"
@@ -54,7 +54,7 @@ export async function getPrices(
     const quotes = Object.entries(prices);
     if (!quotes.length || !quotes.every((q) => validQuote(q, now)))
       return estimates();
-    return { prices, priceStatus: status, source };
+    return { prices, priceStatus: status, source, expiresAt };
   } catch {
     return estimates();
   }

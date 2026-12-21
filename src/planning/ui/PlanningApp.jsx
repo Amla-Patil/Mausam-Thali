@@ -8,7 +8,7 @@ import { allowedFestivals } from "../festivals.js";
 import { accept, emptyHistory, undo, undoBlocker } from "../history.js";
 import { getPrices } from "../pricesAdapter.js";
 import { lockKey, lockOf } from "../replan.js";
-import { BASE, loadWeather, requestPlan } from "./api.js";
+import { loadWeather, requestPlan } from "./api.js";
 import Dashboard from "./Dashboard.jsx";
 import Evidence from "./Evidence.jsx";
 import Exercise from "./Exercise.jsx";
@@ -70,8 +70,21 @@ export default function PlanningApp() {
     let active = true;
     setPrices({ prices: {}, priceStatus: "estimate" });
     loadWeather(city).then((f) => active && setFeed({ ...f, city }));
-    getPrices(city, { base: BASE }).then((p) => active && setPrices(p));
+    // The planning-only stack does not expose the main food API.
+    let timer;
+    async function refreshPrices() {
+      const p = await getPrices(city);
+      if (!active) return;
+      setPrices(p);
+      const ttl = Date.parse(p.expiresAt) - Date.now();
+      timer = setTimeout(
+        refreshPrices,
+        Number.isFinite(ttl) ? Math.max(1000, Math.min(ttl, 21600000)) : 60000,
+      );
+    }
+    refreshPrices();
     return () => {
+      clearTimeout(timer);
       active = false;
     };
   }, [city]);
