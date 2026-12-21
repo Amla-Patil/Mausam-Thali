@@ -65,6 +65,9 @@ export async function forecast(
     if (idx < 0) throw Error("Missing sunrise/sunset date");
     const sunrise = weather.daily.sunrise[idx].slice(11, 16),
       sunset = weather.daily.sunset[idx].slice(11, 16);
+    const clock = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
+    if (!clock.test(sunrise) || !clock.test(sunset) || sunrise >= sunset)
+      throw Error("Invalid daylight");
     const hours = Array.from({ length: 24 }, (_, hour) => {
       const time = date + "T" + String(hour).padStart(2, "0") + ":00";
       const k = temps.get(time),

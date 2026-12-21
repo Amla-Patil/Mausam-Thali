@@ -1455,7 +1455,7 @@ console.log("PASS · /plan diff is optional, validated and fits the body limit")
 
   const sky = (over, clock) =>
     sceneState(
-      { code: 0, temp: 24, date: "2026-12-20", ...over },
+      { code: 0, temp: 24, date: "2026-12-20", sunrise:"07:00",sunset:"18:00", ...over },
       clock ?? "12:00",
     );
   assert.deepEqual(

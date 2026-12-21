@@ -1,3 +1,4 @@
+import { revise, persist, visible } from "./revisions.js";
 import { getPrices } from "./prices.js";
 import { createHash } from "node:crypto";
 import { recipes } from "./recipes.js";
@@ -155,6 +156,9 @@ export async function providerRequest(
     (await user.read("workspace"))?.createdAt === createdAt,
     "STALE",
   );
-  await user.write("workspace", workspace, "history");
-  return { workspace, saved: true };
+  plan.conditions = saved.plan.conditions;
+  plan.source = saved.plan.source;
+  const next = revise(workspace, saved, "Foodoscope swap");
+  await persist(user, next, saved);
+  return { workspace: visible(next), saved: true };
 }

@@ -6,9 +6,11 @@ const minutes = (clock) =>
   Number(clock.slice(0, 2)) * 60 + Number(clock.slice(3, 5));
 
 export function sceneState(
-  { code, rainfall, aqi, temp, sunrise = "07:00", sunset = "18:00", date },
+  { code, rainfall, aqi, temp, sunrise, sunset, date },
   clock,
 ) {
+  if (!sunrise || !sunset)
+    return { theme: null, phase: "unknown", season: seasonOf(date), haze: 0 };
   const t = minutes(clock),
     up = minutes(sunrise),
     down = minutes(sunset);

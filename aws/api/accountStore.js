@@ -66,23 +66,42 @@ export async function accountStore(owner) {
       cursor: LastEvaluatedKey?.sort.S.slice(prefix.length) ?? null,
     };
   }
-  async function write(sort, value, permission, ttl) {
+  async function write(sort, value, permission, ttl, expected) {
     await db.send(
       new TransactWriteItemsCommand({
         TransactItems: [
           {
             ConditionCheck: {
               ...params("consent"),
-              ConditionExpression: sort==="workspace"?"#permission = :yes AND #ai = :yes":"#permission = :yes",
-              ExpressionAttributeNames: { "#permission": permission, ...(sort==="workspace"?{"#ai":"ai"}:{}) },
+              ConditionExpression:
+                sort === "workspace"
+                  ? "#permission = :yes AND #ai = :yes"
+                  : "#permission = :yes",
+              ExpressionAttributeNames: {
+                "#permission": permission,
+                ...(sort === "workspace" ? { "#ai": "ai" } : {}),
+              },
               ExpressionAttributeValues: { ":yes": { BOOL: true } },
             },
           },
           {
             Put: {
               TableName,
+              ...(sort === "workspace" && expected !== undefined
+                ? expected === null
+                  ? { ConditionExpression: "attribute_not_exists(id)" }
+                  : {
+                      ConditionExpression:
+                        "attribute_exists(id) AND (#v = :v OR attribute_not_exists(#v))",
+                      ExpressionAttributeNames: { "#v": "revision" },
+                      ExpressionAttributeValues: { ":v": { S: expected } },
+                    }
+                : {}),
               Item: {
                 ...item(sort, value),
+                ...(sort === "workspace"
+                  ? { revision: { S: value.createdAt } }
+                  : {}),
                 ...(ttl
                   ? {
                       expiresAt: {

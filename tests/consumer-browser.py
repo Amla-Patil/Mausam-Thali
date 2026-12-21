@@ -13,7 +13,7 @@ with sync_playwright() as pw:
         p.on("pageerror",lambda e:print(str(e)[:150]))
         p.set_content(f"<p>Report date {date.today()}</p><p>Hemoglobin {level} g/dL</p>")
         pdf=p.pdf()
-        p.goto("http://127.0.0.1:5196/?"+uuid.uuid4().hex)
+        p.goto("http://127.0.0.1:"+os.getenv("TEST_PORT","5196")+"/?"+uuid.uuid4().hex)
         label=p.get_by_label
         click=lambda s:p.get_by_role("button",name=s).click()
         p.get_by_role("combobox",name="City").select_option(label=city)

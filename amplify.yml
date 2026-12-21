@@ -4,6 +4,7 @@ frontend:
   phases:
     preBuild:
       commands:
+        - 'test -n "$AWS_COMMIT_ID" && test "$AWS_COMMIT_ID" = "$MAUSAM_APPROVED_COMMIT"'
         # Vite 7 needs Node 20.19+ or 22.12+.
         - nvm install 24
         - nvm use 24

@@ -9,7 +9,7 @@ export function kind(code) {
   return "clear";
 }
 export function sceneFor(
-  { temp, aqi, code, rainfall, sunrise = "07:00", sunset = "18:00" },
+  { temp, aqi, code, rainfall, sunrise, sunset },
   clock,
 ) {
   const condition = kind(code);
