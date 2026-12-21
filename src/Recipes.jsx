@@ -1,7 +1,7 @@
 import { recipeConflict, mentionsConflict } from "./healthSafety";
 import { useState } from "react";
 import { useApp } from "./ui";
-import { API_BASE } from "./services";
+import { FOOD_API_BASE } from "./services";
 import { perServing, recipeCost, restriction } from "./recipePlan";
 
 export function createBrowser(request = globalThis.fetch) {
@@ -10,7 +10,7 @@ export function createBrowser(request = globalThis.fetch) {
     const entry = session.get(path);
     if (entry && Date.now() >= entry.expiresAt) session.delete(path);
     if (!session.has(path)) {
-      const pending = request(API_BASE.replace(/\/$/, "") + path, {
+      const pending = request(FOOD_API_BASE.replace(/\/$/, "") + path, {
         signal: AbortSignal.timeout(12000),
         cache: "no-store",
       })
@@ -88,7 +88,7 @@ export function Recipes({ meal, slot }) {
   const [records, setRecords] = useState({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  if (!API_BASE) return null;
+  if (!FOOD_API_BASE) return null;
   const previews =
     list?.items.filter((item) => !mentionsConflict(item.title, safety)) ?? [];
   const recipe = detail ?? meal.recipe;

@@ -1,6 +1,6 @@
 // Adapter for Amla's GET /prices. Anything unverifiable means catalogue estimates.
 import { foods } from "../data.js";
-import { API_BASE } from "../services.js";
+import { FOOD_API_BASE } from "../services.js";
 import { getCity } from "./cities.js";
 
 const estimates = () => ({
@@ -25,7 +25,7 @@ function validQuote([name, p], now) {
 
 export async function getPrices(
   city,
-  { base = API_BASE, request = fetch, now = Date.now() } = {},
+  { base = FOOD_API_BASE, request = fetch, now = Date.now() } = {},
 ) {
   const wanted = getCity(city);
   if (!wanted || !base) return estimates();

@@ -8,6 +8,14 @@ export const API_BASE =
   )
     ? configured
     : "";
+// Only the three public food integrations can use a separate main API origin.
+const foodOrigin = import.meta.env?.VITE_FOOD_API_BASE?.trim();
+export const FOOD_API_BASE = !foodOrigin
+  ? API_BASE
+  : globalThis.location?.protocol !== "file:" &&
+      /^https:\/\/[a-z0-9.-]+(?::\d+)?\/?$/i.test(foodOrigin)
+    ? foodOrigin.replace(/\/$/, "")
+    : "";
 ("use strict");
 
 // AWS API Gateway + Lambda, backed by weather and air-quality feeds.
