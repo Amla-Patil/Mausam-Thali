@@ -4,7 +4,25 @@ import { festivals, weekCost, diffPlans } from "./adapt";
 import { Assistant, useAssistant } from "./Assistant.jsx";
 import { foods } from "./data";
 import { API_BASE } from "./services";
+import ReplanDiffPanel from "./components/ReplanDiffPanel";
+import SafetyEvalPanel from "./components/SafetyEvalPanel";
+import evaluation from "../Docs/eval-results.json";
+import "./components/components.css";
 import "./studio.css";
+
+const evalReport = {
+  generatedAt: evaluation.generatedAt,
+  summary: {
+    ...evaluation.summary,
+    failed: evaluation.summary.total - evaluation.summary.passed,
+  },
+  cases: evaluation.results.map((row) => ({
+    ...row,
+    status: row.pass ? "pass" : "fail",
+    expected: row.invariant,
+    observed: row.actual,
+  })),
+};
 
 async function request(path, body, token) {
   const r = await fetch(API_BASE.replace(/\/$/, "") + path, {
@@ -61,7 +79,10 @@ export function Studio() {
     plannerValues,
     days,
     swaps,
+    source,
+    log,
   } = useApp();
+  const [showEvaluation, setShowEvaluation] = useState(false);
   const [cloud, setCloud] = useState("");
   const [amount, setAmount] = useState(String(options.budget || ""));
   const current = useRef(plan);
@@ -227,17 +248,35 @@ export function Studio() {
             {diff.delta > 0 ? "+" : diff.delta < 0 ? "−" : ""}₹
             {Math.abs(diff.delta)}
           </summary>
-          {[...diff.movement, ...diff.changes].map((x) => (
-            <div className="audit" key={x.day + x.slot}>
-              <b>
-                Day {x.day + 1} · {x.slot} · {x.contextChange}
-              </b>
-              <br />
-              {x.from} → {x.to}
-            </div>
-          ))}
+          <ReplanDiffPanel
+            diff={diff}
+            safetyStatus="Prototype rules"
+            maxShown={diff.movement.length + diff.changes.length}
+          />
         </details>
       )}
+      <details
+        onToggle={(event) => setShowEvaluation(event.currentTarget.open)}
+      >
+        <summary>Fixture evaluation and session decisions</summary>
+        <p>{evaluation.environment}</p>
+        {showEvaluation && (
+          <SafetyEvalPanel
+            evalReport={evalReport}
+            safetyLog={log}
+            bedrockUsed={log.some((x) => x.action === "Bedrock tool")}
+            fallbackUsed={log.some(
+              (x) => x.sync === "Offline fallback" || x.action === "Template",
+            )}
+            weatherSource={source}
+            priceSource={
+              Object.keys(prices || {}).length
+                ? "Market where marked and catalogue estimates"
+                : "Catalogue estimates"
+            }
+          />
+        )}
+      </details>
       {API_BASE && (
         <details>
           <summary>Connected demo</summary>

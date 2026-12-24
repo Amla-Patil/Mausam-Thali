@@ -273,3 +273,14 @@ main.entry {
     transition: none !important;
   }
 }
+.kitchen .mealComparison {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: 0.6rem;
+  overflow-wrap: anywhere;
+}
+.kitchen .mealComparison > span {
+  padding: 0.6rem;
+  border: 1px solid var(--line);
+  border-radius: 0.6rem;
+}
