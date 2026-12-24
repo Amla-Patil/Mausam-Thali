@@ -1,0 +1,493 @@
+/* Shared competition-grade components: provenance badges, causal ribbon, replan diff, safety/eval, health report */
+
+.badgeRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 99px;
+  font-size: 12px;
+  font-weight: 650;
+  line-height: 1.3;
+  white-space: nowrap;
+  background: var(--muted-bg);
+  color: var(--muted-ink);
+}
+
+.badge.live {
+  background: var(--live-bg);
+  color: var(--live-ink);
+}
+
+.badge.cached,
+.badge.sim,
+.badge.warn {
+  background: var(--sand);
+  color: var(--brown);
+}
+
+.badge.bad {
+  background: var(--pink);
+  color: var(--red);
+}
+
+.badge.info {
+  background: var(--info-bg);
+  color: var(--info-ink);
+}
+
+.badge.locked {
+  background: var(--sand);
+  color: var(--brown);
+  border: 1px solid color-mix(in srgb, var(--brown) 26%, transparent);
+}
+
+.badge.diet {
+  background: var(--mint);
+  color: var(--green);
+}
+
+.badge.nutrient {
+  background: var(--bg);
+  color: var(--sub);
+  border: 1px solid var(--line);
+  font-weight: 550;
+  font-size: 11px;
+  padding: 2px 7px;
+}
+
+/* Causal Weather -> Meal Ribbon */
+.causalRibbon {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.causalStep {
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: var(--card);
+  border: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.causalStep .kLabel {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--sub);
+}
+
+.causalStep strong {
+  font-size: 14px;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.causalStep small {
+  font-size: 12px;
+  color: var(--green);
+  line-height: 1.3;
+}
+
+/* KPI Strip */
+.kpiStrip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
+  gap: 8px;
+}
+
+.kpiBox {
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.kpiBox span {
+  font-size: 12px;
+  color: var(--sub);
+}
+
+.kpiBox strong {
+  font-size: 20px;
+  line-height: 1.2;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.kpiBox strong.up {
+  color: var(--red);
+}
+
+.kpiBox strong.down {
+  color: var(--live-ink);
+}
+
+/* Replan Before/After Diff Panel */
+.replanPanel {
+  display: grid;
+  gap: 12px;
+  border: 1px solid color-mix(in srgb, var(--gold) 55%, var(--line));
+  border-radius: var(--radius-md);
+  padding: 14px;
+  background: var(--card);
+}
+
+.replanHead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.replanHead h3 {
+  font-family: Georgia, serif;
+  font-size: 18px;
+  color: var(--ink);
+}
+
+.triggerBar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.triggerBar button {
+  min-height: 32px;
+  padding: 4px 10px;
+  font-size: 12px;
+  border-radius: 99px;
+  background: var(--muted-bg);
+  color: var(--muted-ink);
+}
+
+.triggerBar button[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--card);
+}
+
+.diffList {
+  display: grid;
+  gap: 10px;
+}
+
+.diffCard {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  padding: 12px;
+  background: var(--bg);
+  display: grid;
+  gap: 8px;
+}
+
+.diffCardTop {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.diffCompare {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  gap: 8px;
+  align-items: stretch;
+}
+
+.diffSide {
+  border-radius: var(--radius-sm);
+  padding: 9px 11px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.diffSide.from {
+  opacity: 0.85;
+}
+
+.diffSide.to {
+  border-color: color-mix(in srgb, var(--green) 42%, var(--line));
+  background: color-mix(in srgb, var(--mint) 38%, var(--card));
+}
+
+.diffSide span {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--sub);
+}
+
+.diffSide strong {
+  font-size: 14px;
+  color: var(--ink);
+}
+
+.diffArrow {
+  align-self: center;
+  font-weight: 700;
+  color: var(--brown);
+  font-size: 16px;
+}
+
+.diffReason {
+  font-size: 13px;
+  color: var(--sub);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.diffDelta {
+  font-size: 12px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 99px;
+  font-variant-numeric: tabular-nums;
+}
+
+.diffDelta.up {
+  background: var(--pink);
+  color: var(--red);
+}
+
+.diffDelta.down {
+  background: var(--live-bg);
+  color: var(--live-ink);
+}
+
+.diffDelta.same {
+  background: var(--muted-bg);
+  color: var(--muted-ink);
+}
+
+.preserveBar {
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--sub);
+}
+
+.preserveTrack {
+  height: 8px;
+  border-radius: 99px;
+  background: var(--muted-bg);
+  overflow: hidden;
+  display: flex;
+}
+
+.preserveSeg.unchanged {
+  background: var(--green);
+}
+
+.preserveSeg.locked {
+  background: var(--gold);
+}
+
+.preserveSeg.changed {
+  background: var(--red);
+}
+
+.preserveLegend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  font-size: 12px;
+  color: var(--sub);
+}
+
+.preserveLegend i {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  margin-right: 4px;
+  vertical-align: middle;
+}
+
+/* Safety & Adversarial Evaluation Panel */
+.evalPanel {
+  display: grid;
+  gap: 14px;
+}
+
+.evalGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 8px;
+}
+
+.evalCat {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  background: var(--bg);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.evalCat strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.evalCase {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  background: var(--bg);
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+}
+
+.evalEmpty {
+  padding: 14px;
+  border-radius: var(--radius-md);
+  background: var(--info-bg);
+  color: var(--info-ink);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.provenanceList {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 8px;
+}
+
+.provenanceItem {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  padding: 9px 11px;
+  background: var(--bg);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 13px;
+}
+
+.provenanceItem span {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--sub);
+}
+
+/* Health Report Provenance & 47-Biomarker Readiness */
+.statusStrip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(108px, 1fr));
+  gap: 8px;
+}
+
+.reportHistory {
+  display: grid;
+  gap: 6px;
+}
+
+.historyRow {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  font-size: 13px;
+}
+
+.tierSplit {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.tierCard {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  padding: 12px;
+  background: var(--bg);
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+}
+
+.tableWrap {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* Budget Bar & Feasibility */
+.budgetCard {
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  background: var(--bg);
+  border: 1px solid var(--line);
+}
+
+.budgetCard.over {
+  background: var(--pink);
+  border-color: color-mix(in srgb, var(--red) 35%, transparent);
+  color: var(--red);
+}
+
+.budgetCard.ok {
+  background: var(--live-bg);
+  border-color: color-mix(in srgb, var(--live-ink) 28%, transparent);
+  color: var(--live-ink);
+}
+
+.budgetCard progress {
+  width: 100%;
+  height: 10px;
+  border-radius: 99px;
+}
+
+/* Responsive adjustments */
+@media (max-width: 600px) {
+  .diffCompare {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .diffArrow {
+    justify-self: center;
+    transform: rotate(90deg);
+  }
+  .causalRibbon {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+@media (max-width: 390px) {
+  .causalRibbon {
+    grid-template-columns: 1fr;
+  }
+}

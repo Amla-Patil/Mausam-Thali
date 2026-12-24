@@ -5,7 +5,14 @@ const delta = (x, unit) =>
     : "unavailable";
 export function Changes({ plan, undo, disabled }) {
   const rows = plan.changes;
+  const [filter, setFilter] = useState("All");
   if (!rows) return null;
+  const category = (x) =>
+    x.locked ? "Pinned" : x.from !== x.to ? "Replaced" : "Updated";
+  const groups = [...new Set(rows.map(category))];
+  const active = groups.includes(filter) ? filter : "All";
+  const visible =
+    active === "All" ? rows : rows.filter((x) => category(x) === active);
   return (
     <section aria-label="Revision summary">
       {plan.meals.some((x) => x.released) && (
@@ -20,14 +27,44 @@ export function Changes({ plan, undo, disabled }) {
           Differences for the household since the last saved week. Missing
           values are unavailable.
         </p>
-        {rows.map((x) => (
+        {groups.length > 1 && (
+          <label>
+            Show revisions
+            <select
+              value={active}
+              onChange={(event) => setFilter(event.target.value)}
+            >
+              <option value="All">All ({rows.length})</option>
+              {groups.map((group) => (
+                <option key={group} value={group}>
+                  {group} ({rows.filter((x) => category(x) === group).length})
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        {visible.map((x) => (
           <p key={x.index}>
             <b>
               {plan.meals[x.index].date} · {plan.meals[x.index].slot}
             </b>
             <br />
-            {x.from}
-            {x.from !== x.to && " → " + x.to}
+            {x.from !== x.to ? (
+              <span className="mealComparison">
+                <span>
+                  Previous meal
+                  <br />
+                  {x.from}
+                </span>
+                <span>
+                  Replacement
+                  <br />
+                  {x.to}
+                </span>
+              </span>
+            ) : (
+              x.to
+            )}
             <br />
             {x.reason} · {delta(x.cost, "₹")} · {delta(x.calories, "kcal")} ·
             Protein {delta(x.protein, "g")}
