@@ -26,7 +26,7 @@ module.exports = async function testWeather(scope) {
     return {
       ok: true,
       json: async () =>
-        field === "us_aqi"
+        field.startsWith("us_aqi")
           ? {
               hourly: {
                 time: hourly,

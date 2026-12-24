@@ -321,3 +321,106 @@ aside {
 .dark[data-scene="autumn"] .move {
   background: #523625;
 }
+
+.skyTools,
+.demoTools .seasonPicker {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.skyTools {
+  justify-content: space-between;
+  margin: 12px 0 6px;
+}
+.demoTools {
+  margin-bottom: 16px;
+}
+.demoTools summary {
+  color: var(--green);
+  width: fit-content;
+  padding: 10px 0;
+  cursor: pointer;
+  font-weight: 700;
+}
+.demoTools[open] {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  padding: 6px 16px 16px;
+}
+.demoTools .switches label {
+  color: var(--ink);
+  background: var(--mint);
+}
+.demoTools .timebar {
+  padding-inline: 0;
+}
+.demoTools .seasonPicker small {
+  color: var(--sub);
+}
+:root[data-phase="day"][data-scene="sun"] {
+  --wash: #ade1ff;
+  --sky: #ceeeff;
+}
+:root[data-phase="dawn"] {
+  --wash: #ffce91;
+  --tint: #503546;
+  --sky: #ffdbad;
+}
+:root[data-phase="dusk"] {
+  --wash: #ffa66e;
+  --tint: #492f50;
+  --sky: #ffd097;
+}
+:root[data-phase="dawn"] body,
+:root[data-phase="dusk"] body {
+  background:
+    radial-gradient(ellipse at 75% 5%, #fff4b6aa, transparent 37%),
+    linear-gradient(165deg, var(--wash), var(--bg) 70%) fixed;
+}
+:root.dark:is([data-phase="dawn"], [data-phase="dusk"]) body {
+  background: linear-gradient(155deg, var(--tint), var(--bg) 68%) fixed;
+}
+:root[data-phase="dawn"] .hero,
+:root[data-phase="dusk"] .hero {
+  background: linear-gradient(105deg, #ffedce, var(--sky) 45%, #fc9466);
+  color: #302738;
+}
+:root[data-scene="rain"] .hero {
+  background: linear-gradient(125deg, #e4f3fc, #90b4d6);
+  color: #18354c;
+}
+:root[data-dusk="yes"][data-phase="night"] .hero {
+  background: #202c51;
+  color: #fff9e9;
+}
+:root:is([data-haze="1"], [data-haze="2"]) {
+  --wash: #ccc9ba;
+}
+:root:is([data-haze="1"], [data-haze="2"]) .land {
+  opacity: 0.55;
+}
+:root[data-haze="2"] .land {
+  opacity: 0.32;
+}
+@media (prefers-reduced-motion: no-preference) {
+  @property --wash {
+    syntax: "<color>";
+    initial-value: #ffe9b4;
+    inherits: true;
+  }
+  @property --sky {
+    syntax: "<color>";
+    initial-value: #ffedc8;
+    inherits: true;
+  }
+  :root {
+    transition:
+      --wash 1.5s,
+      --sky 1.5s;
+  }
+  .land {
+    transition: opacity 0.8s;
+  }
+}

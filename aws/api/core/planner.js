@@ -1,13 +1,19 @@
+import { normalize } from "./biomarkers.js";
+import { evaluateHealth, eligible } from "./healthSafety.js";
 import { adapt } from "./adapt.js";
 import { chooseMeal, slots } from "./mealRules.js";
 import { kind } from "./conditions.js";
 import { labs, routines } from "./data.js";
 function assess(values, ranges) {
+  const normalized = normalize(values);
+  const { numbers, conflicts, wellness } = normalized;
+  let valid = normalized.valid;
   const byName = {};
-  const flagged = [],
-    serious = [];
-  labs.forEach(([name, unit, min, max, stop], i) => {
-    const value = values[i];
+  const measured = [],
+    flagged = [],
+    serious = [...normalized.serious.keys()];
+  labs.forEach(([name, unit, min, max], i) => {
+    const value = numbers[i];
     if (ranges?.[i]) [min, max] = ranges[i];
     const exclusive = ["LDL", "Fasting glucose"].includes(name);
     const above = exclusive ? value >= max : value > max;
@@ -25,17 +31,24 @@ function assess(values, ranges) {
             ? "High"
             : "Normal";
     byName[name] = status;
-    if (status === "Missing") return;
+    if (status === "Missing") {
+      if (value !== null) valid = false;
+      return;
+    }
+    measured.push(i);
     if (status !== "Normal") flagged.push(i);
-    if (stop(value)) serious.push(i);
   });
   return {
     byName,
     flagged,
     serious,
-    complete:
-      values.length === labs.length &&
-      !Object.values(byName).includes("Missing"),
+    numbers,
+    conflicts: [...conflicts],
+    wellness,
+    stopValues: Object.fromEntries(normalized.serious),
+    measured,
+    ready: valid,
+    complete: valid && measured.length === labs.length,
   };
 }
 
@@ -47,6 +60,8 @@ function classifyWeather(day) {
     aqi,
     condition: kind(day?.code),
     inside:
+      day?.stale === true ||
+      day?.rainfall >= 0.5 ||
       aqi === null ||
       temp === null ||
       aqi > 100 ||
@@ -58,15 +73,12 @@ function classifyWeather(day) {
 // AWS API Gateway + Lambda can call this synchronous, deterministic core.
 // Confirmation is enforced separately at the UI or API boundary.
 function buildPlan(profile, values, weatherDays, swaps = {}, options = {}) {
-  if (
-    !profile ||
-    !Array.isArray(values) ||
-    !Array.isArray(weatherDays) ||
-    weatherDays.length !== 7
-  )
+  if (!profile || !Array.isArray(weatherDays) || weatherDays.length !== 7)
     return [];
   const report = assess(values, options.ranges);
-  if (!report.complete || report.serious.length) return [];
+  if (!report.ready || report.serious.length) return [];
+  const safety = evaluateHealth(profile.health, profile.diet, options.exclude);
+  if (safety.paused) return [];
   const rules = {
     workout(i, w) {
       if (w.chilly) return 11;
@@ -94,9 +106,20 @@ function buildPlan(profile, values, weatherDays, swaps = {}, options = {}) {
     return {
       meals,
       weather,
-      routine: [...routines[rules.workout(i, weather)]],
+      routine: safety.holdMovement
+        ? [
+            "Movement paused",
+            0,
+            "Review",
+            "Paused",
+            "Ask a clinician or physiotherapist about your limitations.",
+          ]
+        : [...routines[rules.workout(i, weather)]],
     };
   });
-  return adapt(plan, report, make, swaps, options);
+  const result = adapt(plan, report, make, swaps, options, safety);
+  return result.every((d) => d.meals.every((m) => eligible(m.items, safety)))
+    ? result
+    : [];
 }
 export { assess, buildPlan, classifyWeather };

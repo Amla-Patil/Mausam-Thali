@@ -186,7 +186,7 @@ export function chooseMeal(
         " · Oats add soluble fibre. Mix in ground flax."
       : glucose
         ? "High glucose · Moong adds protein and fibre."
-        : "Glucose in range · Pair the grain or pulses with seasonal produce.";
+        : "Pair the grain or pulses with seasonal produce.";
   } else if (key === "Lunch") {
     const grain = grains[(dayIndex + (mode === "hot" ? 2 : 0)) % 3];
     const side = hb
@@ -209,9 +209,11 @@ export function chooseMeal(
     }
     why = hb
       ? "Low Hb · Squeeze lemon over the meal to help absorb plant iron."
-      : "Hb " +
-        status.Hemoglobin.toLowerCase() +
-        " · Pulses provide protein and plant iron.";
+      : status.Hemoglobin === "Missing"
+        ? "Pulses provide protein and plant iron."
+        : "Hb " +
+          status.Hemoglobin.toLowerCase() +
+          " · Pulses provide protein and plant iron.";
   } else if (key === "Snack") {
     const fruit = (
       hb ? ["Amla", "Orange", "Guava"] : ["Guava", "Orange", "Pomegranate"]
@@ -232,7 +234,7 @@ export function chooseMeal(
         ? "High glucose · Choose whole fruit with an unsweetened side."
         : hb
           ? "Low Hb · Pair vitamin C with plant iron."
-          : "Glucose in range · Whole fruit keeps its fibre.";
+          : "Whole fruit keeps its fibre.";
   } else {
     const protein =
       diet === "Non-veg"
@@ -258,16 +260,42 @@ export function chooseMeal(
           main
         ] +
         " can supply vitamin D."
-      : "B12 " +
-        status["Vitamin B12"].toLowerCase() +
-        " · " +
-        protein +
-        " supplies protein and B12.";
+      : status["Vitamin B12"] === "Missing"
+        ? protein + " provides protein."
+        : "B12 " +
+          status["Vitamin B12"].toLowerCase() +
+          " · " +
+          protein +
+          " supplies protein and B12.";
   }
   const items = [...new Set([...base, ...extras])];
   const cost = items.reduce(
     (sum, x) => sum + Math.ceil((foods[x].price * gramsFor(x)) / 1000),
     0,
   );
-  return { key, hour, label, name, why, items, cost, swap, ...forecast };
+  const influences = {
+    Breakfast: [ldl && "LDL", glucose && "Fasting glucose"],
+    Lunch: [hb && "Hemoglobin"],
+    Snack: [
+      hb && "Hemoglobin",
+      glucose && "Fasting glucose",
+      b12 && "Vitamin B12",
+    ],
+    Dinner: [
+      vitD && "Vitamin D",
+      vitD && diet === "Veg" && b12 && "Vitamin B12",
+    ],
+  }[key].filter(Boolean);
+  return {
+    key,
+    hour,
+    label,
+    name,
+    why,
+    items,
+    cost,
+    swap,
+    influences,
+    ...forecast,
+  };
 }

@@ -9,12 +9,15 @@ export function kind(code) {
   return "clear";
 }
 export function sceneFor(
-  { temp, aqi, code, sunrise = "07:00", sunset = "18:00" },
+  { temp, aqi, code, rainfall, sunrise, sunset },
   clock,
 ) {
   const condition = kind(code);
   const night = clock < sunrise || clock >= sunset;
-  const effect = condition === "storm" ? "rain" : condition;
+  const effect =
+    condition === "storm" || (rainfall >= 0.5 && condition !== "snow")
+      ? "rain"
+      : condition;
   const theme = ["rain", "snow", "mist"].includes(effect)
     ? effect
     : aqi > 100
@@ -36,11 +39,11 @@ export function atHour(days, clock, smog, cold, scenario = "forecast") {
       if (i !== 0) return reading;
       const adjusted =
         scenario === "rain"
-          ? { ...reading, code: 61, temp: 18 }
+          ? { ...reading, code: 61, rainfall: 1, temp: 18 }
           : scenario === "hot"
-            ? { ...reading, code: 0, temp: 30 }
+            ? { ...reading, code: 0, rainfall: 0, temp: 30 }
             : cold && h < 12
-              ? { ...reading, code: 0, temp: 9 }
+              ? { ...reading, code: 0, rainfall: 0, temp: 9 }
               : reading;
       return smog ? { ...adjusted, aqi: 268 } : adjusted;
     });

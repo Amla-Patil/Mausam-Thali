@@ -1,0 +1,13 @@
+{
+  "name": "mausam-reports",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@aws-sdk/client-dynamodb": "^3.1194.0",
+    "@aws-sdk/client-s3": "^3.1194.0",
+    "@aws-sdk/client-textract": "^3.1194.0",
+    "@aws-sdk/s3-request-presigner": "^3.1194.0",
+    "pdf-lib": "^1.17.1"
+  }
+}

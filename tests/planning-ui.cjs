@@ -1,0 +1,159 @@
+// Runs the built offline bundle at #planner in jsdom. Run `npm run build` first.
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const { JSDOM } = require("jsdom");
+
+async function open(hash) {
+  const dom = new JSDOM(fs.readFileSync("Mausam-Thali-Offline.html", "utf8"), {
+    runScripts: "outside-only",
+    pretendToBeVisual: true,
+    url: "file:///planner.html" + hash,
+  });
+  const w = dom.window;
+  w.scrollTo = () => {};
+  // jsdom has no fetch. Offline: every request fails.
+  w.fetch = () => Promise.reject(new Error("offline"));
+  w.matchMedia ??= () => ({ matches: false, addEventListener() {} });
+  w.eval(w.document.querySelector("script").textContent);
+  // Wait until the page stops changing: a fixed delay is too short on a slow runner.
+  const tick = async () => {
+    let before;
+    for (let i = 0; i < 100; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 120));
+      const now = w.document.body.innerHTML;
+      if (now === before) return;
+      before = now;
+    }
+  };
+  await tick();
+  const all = (s) => [...w.document.querySelectorAll(s)];
+  const $ = (s) => w.document.querySelector(s);
+  const text = () => $("main").textContent;
+  const click = async (el) => {
+    assert(el);
+    el.click();
+    await tick();
+  };
+  const button = (label) =>
+    all("button").find((b) => b.textContent.trim() === label);
+  const set = async (el, value) => {
+    const proto =
+      el.tagName === "SELECT"
+        ? w.HTMLSelectElement.prototype
+        : w.HTMLInputElement.prototype;
+    Object.getOwnPropertyDescriptor(proto, "value").set.call(el, value);
+    el.dispatchEvent(
+      new w.Event(el.tagName === "SELECT" ? "change" : "input", {
+        bubbles: true,
+      }),
+    );
+    await tick();
+  };
+  return { dom, w, $, all, text, click, button, set };
+}
+
+(async () => {
+  const main = await open("");
+  assert(main.$('a[href="#planner"]'));
+  assert(!main.$(".planner"));
+  main.dom.window.close();
+  console.log("PASS · Main app still loads and links to the planner");
+
+  const app = await open("#planner");
+  const { w, $, all, text, click, button, set } = app;
+  try {
+    assert(w.document.documentElement.dataset.scene);
+    assert.match(text(), /Pune now/);
+    assert.match(text(), /Offline · sample weather/);
+    assert.match(text(), /Sunrise/);
+    assert.match(text(), /(\d+)\/\1 adversarial fixtures passed/);
+    assert.match(text(), /0 hard-constraint violations/);
+    console.log("PASS · Dashboard shows the city, readings and offline badge");
+
+    await click(button("Meals"));
+    assert.match(text(), /Week planner/);
+    assert.match(text(), /Planned: This device/);
+    await click(button("Delhi"));
+    assert.match(text(), /What changed and why/);
+    assert.match(text(), /City changed|less available in Delhi/);
+    const options = () =>
+      all('select[name="festival"] option').map((o) => o.value);
+    assert(options().includes("lohri") && !options().includes("sankranti"));
+    await set($('select[name="report"]'), "inRange");
+    await set($('select[name="festival"]'), "lohri");
+    assert.match(text(), /Today’s snack/);
+    await set($('input[name="budget"]'), "600");
+    assert.match(text(), /Variety score \d+\/100/);
+    await click(button("Substitute"));
+    assert.match(text(), /Rules/);
+    assert.match(text(), /→/);
+    console.log("PASS · Meals: city diff, festival, budget and substitute");
+
+    // A locked dinner survives a budget change.
+    const dinner = () => all(".pmeal")[3];
+    const dish = () => dinner().querySelector("strong").textContent;
+    await click(dinner().querySelector("button"));
+    const locked = dish();
+    assert.equal(
+      dinner().querySelector("button").getAttribute("aria-pressed"),
+      "true",
+    );
+    await set($('input[name="budget"]'), "1");
+    assert.equal(dish(), locked);
+    await set($('input[name="budget"]'), "600");
+    assert.equal(dish(), locked);
+    console.log("PASS · A locked meal survives budget changes");
+
+    // Undo brings back exactly the plan from before the last change.
+    await click(dinner().querySelector("button"));
+    const week = () => all(".pmeal").map((m) => m.textContent);
+    await set($('input[name="budget"]'), "0");
+    const before0 = week();
+    await set($('input[name="budget"]'), "1");
+    assert.notDeepEqual(week(), before0);
+    await click(button("Undo last change"));
+    assert.deepEqual(week(), before0);
+    assert.match(text(), /Previous plan restored/);
+    console.log("PASS · Undo restores the exact previous plan");
+    await set($('input[name="budget"]'), "600");
+
+    await click(button("Exercise"));
+    assert.match(text(), /Why this today/);
+    assert.match(text(), /Warm-up/);
+    console.log("PASS · Exercise view explains today's routine");
+
+    await click(button("Shopping"));
+    const total = () => Number($("[data-total]").textContent);
+    const before = total();
+    assert(before > 0);
+    assert.match(text(), /your ₹600|of ₹600/);
+    const grams = () => $('input[aria-label$="grams to buy"]').value;
+    const amount = grams();
+    await click($('button[aria-label^="More "]'));
+    assert(Number(grams()) > Number(amount) && total() > before);
+    await click($('button[aria-label^="Less "]'));
+    assert.equal(grams(), amount);
+    await click($('.pitem input[type="checkbox"]'));
+    assert(!text().includes("Still to buy ≈ ₹" + total()));
+    console.log("PASS · Shopping steppers, purchased ticks and totals");
+
+    await click($('input[name="restricted"]'));
+    assert.match(text(), /Your plan is paused/);
+    await click(button("Meals"));
+    assert(!text().includes("Week planner"));
+    console.log("PASS · A health declaration pauses the planner");
+  } finally {
+    w.close();
+  }
+})().catch((error) => {
+  console.error(error);
+  // CI logs need a sign-in; annotations are visible to anyone.
+  if (process.env.GITHUB_ACTIONS)
+    console.log(
+      "::error::" +
+        String(error.stack ?? error)
+          .slice(0, 900)
+          .replace(/\n/g, "%0A"),
+    );
+  process.exit(1);
+});

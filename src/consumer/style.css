@@ -1,0 +1,275 @@
+main.entry,
+main.kitchen {
+  width: min(1090px, 94%);
+  margin: 4vh auto;
+  padding: 0;
+  max-width: none;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+main.entry {
+  display: grid;
+  grid-template-columns: 1.24fr 1fr;
+  min-height: min(660px, 88vh);
+  margin: 6vh auto;
+  border-radius: 32px;
+  background: var(--card);
+  overflow: hidden;
+  box-shadow: 0 24px 70px #103a3215;
+}
+.entry section {
+  padding: clamp(24px, 5vw, 72px);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: stretch;
+  gap: 16px;
+  min-width: 0;
+}
+.entry .cover {
+  position: relative;
+  background: linear-gradient(#ffefc9, #ffda91);
+  padding-bottom: 190px;
+  justify-content: flex-start;
+}
+.entry .hills {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  height: 180px;
+  object-fit: cover;
+  object-position: right;
+}
+.entry .brand,
+.kitchen .brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 21px;
+  font-weight: 800;
+}
+.entry h1,
+.kitchen h1,
+.entry h2,
+.kitchen h2,
+.kitchen legend {
+  font:
+    600 clamp(32px, 4vw, 58px)/1.06 Georgia,
+    serif;
+  letter-spacing: -0.035em;
+  margin: 0;
+  color: inherit;
+}
+.entry h1 {
+  margin-top: 44px;
+}
+.entry p {
+  margin: 0 0 12px;
+  font-size: 17px;
+}
+.entry small,
+.kitchen small {
+  display: block;
+  color: var(--sub);
+  font-size: 14px;
+}
+.entry .eyebrow,
+.kitchen .eyebrow {
+  color: var(--brown);
+  font-size: 13px;
+  font-weight: 750;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+:is(.entry, .kitchen) button {
+  min-height: 44px;
+  padding: 10px 18px;
+  background: var(--card);
+  color: var(--green);
+  border: 1px solid var(--line);
+  border-radius: 24px;
+  font-weight: 700;
+  cursor: pointer;
+}
+:is(.entry, .kitchen)
+  :is(button.primary, button[aria-pressed="true"], button:hover:enabled) {
+  background: var(--green);
+  color: var(--card);
+}
+:is(.entry, .kitchen) button:disabled {
+  opacity: 0.62;
+  cursor: default;
+}
+:is(.entry, .kitchen) :focus-visible {
+  outline: 3px solid var(--brown);
+  outline-offset: 3px;
+}
+.kitchen .panel {
+  padding: clamp(16px, 3vw, 36px);
+  margin: 20px 0;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 24px;
+  display: block;
+}
+.kitchen .top {
+  margin: 40px 0 24px;
+}
+.kitchen .bar,
+.kitchen .days,
+.kitchen .summary,
+.kitchen footer.panel {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  position: static;
+  margin: 14px 0;
+  padding: 0;
+  background: none;
+  border: none;
+}
+.kitchen .summary {
+  justify-content: start;
+  padding: 12px;
+  background: var(--mint);
+  border-radius: 12px;
+}
+.kitchen .fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  gap: 16px;
+  margin: 16px 0;
+}
+.kitchen fieldset,
+.kitchen article {
+  min-width: 0;
+  margin: 20px 0;
+  padding: 18px 0;
+  border: none;
+  border-bottom: 1px solid var(--line);
+}
+.kitchen h2,
+.kitchen legend {
+  font-size: 30px;
+}
+.kitchen label {
+  display: flex;
+  flex-direction: column;
+  align-items: start;
+  justify-content: end;
+  gap: 6px;
+  font-size: 15px;
+  color: var(--ink);
+  font-weight: 600;
+  min-width: 0;
+}
+.kitchen :is(input:not([type="checkbox"]), select) {
+  font: inherit;
+  font-size: 16px;
+  width: 100%;
+  min-width: 0;
+  min-height: 46px;
+  border: 1px solid var(--sub);
+  background: var(--bg);
+  color: inherit;
+  border-radius: 10px;
+  padding: 10px;
+}
+.kitchen label.check {
+  flex-direction: row;
+  justify-content: start;
+  margin: 18px 0;
+  gap: 12px;
+}
+.kitchen input[type="checkbox"] {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  accent-color: var(--green);
+}
+.kitchen a,
+.kitchen summary {
+  color: var(--green);
+  cursor: pointer;
+  font-weight: 650;
+}
+.kitchen details {
+  margin: 16px 0;
+}
+.kitchen .hero section {
+  position: relative;
+  z-index: 1;
+  color: #143733;
+  background: #fff9e7e8;
+  border-radius: 18px;
+  padding: 18px;
+  max-width: 440px;
+}
+:is(.entry, .kitchen) [role="alert"],
+.kitchen [role="status"]:not(:empty) {
+  color: var(--brown);
+  background: var(--sand);
+  padding: 14px;
+  border-radius: 12px;
+}
+@media (max-width: 740px) {
+  main.entry {
+    grid-template-columns: 1fr;
+    margin: 2vh auto;
+  }
+  .entry .cover {
+    padding-bottom: 105px;
+  }
+  .entry .hills {
+    height: 100px;
+  }
+  .entry h1 {
+    margin-top: 8px;
+  }
+  .entry p {
+    font-size: 16px;
+  }
+  .kitchen .hero {
+    height: auto;
+    padding: 10px;
+  }
+  .kitchen .days button {
+    padding: 8px 12px;
+  }
+  .kitchen .brand {
+    font-size: 16px;
+    gap: 6px;
+  }
+  .kitchen button {
+    padding: 10px 12px;
+  }
+}
+/* Contrast and card treatment adapted from the Antigravity worktree. */
+:root:not(.dark) {
+  --ink: #0f3633;
+  --sub: #4b5d57;
+  --green: #0d5e4f;
+  --line: #e2dfd1;
+}
+:root.dark {
+  --ink: #faf3e4;
+  --green: #82e0c4;
+}
+.kitchen .panel {
+  box-shadow:
+    0 1px 2px rgba(15, 54, 51, 0.05),
+    0 8px 24px rgba(15, 54, 51, 0.04);
+}
+.kitchen [aria-label="Revision summary"] details p {
+  border-inline-start: 3px solid var(--green);
+  padding-inline-start: 12px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .kitchen * {
+    animation: none !important;
+    transition: none !important;
+  }
+}

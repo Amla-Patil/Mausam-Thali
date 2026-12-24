@@ -7,12 +7,14 @@ export function fmt(i, options) {
   });
 }
 function shoppingCart(plan, quantities = {}) {
+  const rates = new Map();
   const cart = new Map();
   for (const d of plan)
     for (const m of d.meals)
       m.items.forEach((name, i) => {
         const entry = cart.get(name) || { name, grams: 0, cost: 0 };
-        entry.grams += gramsFor(name);
+        if (m.rates) rates.set(name, m.rates[i]);
+        entry.grams += m.weights?.[i] ?? gramsFor(name);
         entry.cost +=
           m.costs?.[i] ??
           Math.ceil((foods[name].price * gramsFor(name)) / 1000);
@@ -20,8 +22,17 @@ function shoppingCart(plan, quantities = {}) {
       });
   return [...cart.values()]
     .map((x) => {
-      const grams = quantities[x.name] ?? x.grams;
-      return { ...x, grams, cost: Math.ceil((x.cost * grams) / x.grams) };
+      const grams = quantities[x.name] ?? Number(x.grams.toFixed(3));
+      return {
+        ...x,
+        grams,
+        cost:
+          quantities[x.name] != null && rates.has(x.name)
+            ? Math.ceil((rates.get(x.name) * grams) / 1000)
+            : quantities[x.name] == null
+              ? x.cost
+              : Math.ceil((x.cost * grams) / x.grams),
+      };
     })
     .filter((x) => x.grams > 0);
 }
@@ -32,6 +43,7 @@ function planText(plan, checked, source, quantities) {
   const lines = [
     "MAUSAM THALI | Winter week",
     "Food and fitness guidance, not medical advice.",
+    "Check all ingredients and labels. Cross-contact is possible.",
     "Weather: " + source + ". Check actual conditions before going outdoors.",
   ];
   plan.forEach((p, i) => {

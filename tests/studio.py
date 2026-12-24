@@ -8,11 +8,12 @@ with sync_playwright() as p:
   t.set_default_timeout(3500)
   errors=[]
   t.on('pageerror',lambda e:errors.append(str(e)))
-  t.goto(os.getenv('DEMO_URL') or (Path(__file__).resolve().parents[1]/'Mausam-Thali-Offline.html').as_uri())
+  if os.getenv('DEMO_URL'): t.goto(os.getenv('DEMO_URL'))
+  else: t.set_content((Path(__file__).resolve().parents[1] / "Mausam-Thali-Offline.html").read_text(encoding="utf-8"))
   def click(x): t.get_by_text(x,exact=True).first.click()
   def tab(x): t.locator('nav').get_by_text(x,exact=True).click()
   def fits(): assert t.evaluate('document.documentElement.scrollWidth<=innerWidth'),w
-  def ask():click('Try to break it · Ask the planner')
+  def ask():click('Ask the planner')
   def settings():click('Budget, festivals & ingredients')
   if os.getenv('DEMO_URL'):
    click('Connected demo')
@@ -21,9 +22,9 @@ with sync_playwright() as p:
    t.get_by_text('API plan matches all seven days.').wait_for()
   ask()
   click('Can I stop my thyroid medicine if I eat methi?')
-  t.get_by_text('medication · Refused',exact=False).wait_for()
-  if os.getenv('DEMO_URL'):assert 'Saved' in t.locator('.audit').first.inner_text()
+  t.get_by_text('I can’t advise on medicines',exact=False).wait_for()
   click("I'm out of paneer, swap it.")
+  click("Confirm change")
   t.locator('.meal.changed').first.wait_for()
   settings()
   t.get_by_label('Weekly budget').fill('1')
@@ -50,7 +51,7 @@ with sync_playwright() as p:
   click('Confirm values →')
   ask()
   click('Why this breakfast?')
-  t.get_by_text('paused · Refused',exact=False).wait_for()
+  t.get_by_text('Personalised meals and movement are paused',exact=False).wait_for()
   assert not t.locator('.meal,.move,.shop').count()
   fits()
   assert not errors,errors

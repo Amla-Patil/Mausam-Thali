@@ -6,3 +6,5 @@ node_modules/
 !.env.example
 dist/
 Mausam-Thali-Offline.html
+graphify-out/
+dist-fixtures/

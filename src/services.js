@@ -1,5 +1,5 @@
 import { forecast } from "../aws/weather/provider.mjs";
-import { labs, sample } from "./data.js";
+import { labs } from "./data.js";
 const configured = import.meta.env?.VITE_API_BASE || "";
 export const API_BASE =
   globalThis.location?.protocol !== "file:" &&
@@ -7,6 +7,14 @@ export const API_BASE =
     configured,
   )
     ? configured
+    : "";
+// Only the three public food integrations can use a separate main API origin.
+const foodOrigin = import.meta.env?.VITE_FOOD_API_BASE?.trim();
+export const FOOD_API_BASE = !foodOrigin
+  ? API_BASE
+  : globalThis.location?.protocol !== "file:" &&
+      /^https:\/\/[a-z0-9.-]+(?::\d+)?\/?$/i.test(foodOrigin)
+    ? foodOrigin.replace(/\/$/, "")
     : "";
 ("use strict");
 
@@ -37,11 +45,6 @@ function sampleWeather() {
       aqi: aqi + (h < 9 ? 10 : h > 18 ? 12 : 0),
     })),
   }));
-}
-// AWS API Gateway + Amazon Textract. This demo never reads file contents.
-
-async function extractReport() {
-  return new Promise((resolve) => setTimeout(() => resolve([...sample]), 2000));
 }
 // AWS API Gateway + Lambda with DynamoDB clinic records.
 
@@ -81,10 +84,11 @@ function parseReportCSV(text) {
   const rows = text.trim().split(/\r?\n/);
   if (
     rows.shift().trim().toLowerCase() !== "test,value,unit" ||
-    rows.length !== labs.length
+    !rows.length ||
+    rows.length > labs.length
   ) {
     throw Error(
-      "Use the CSV template with one header and exactly six results.",
+      "Use the CSV template with one header and at least one result.",
     );
   }
   const results = new Array(labs.length).fill(null);
@@ -112,11 +116,12 @@ function parseReportCSV(text) {
   return results;
 }
 
-// AWS API Gateway -> Lambda -> DynamoDB. Only public Pune weather crosses this boundary.
+// AWS API Gateway -> Lambda -> DynamoDB. Only public city weather crosses this boundary.
 async function getWeather(
   base = API_BASE,
   request = globalThis.fetch,
   now = Date.now(),
+  place = "Pune",
 ) {
   const offline = {
     days: sampleWeather(),
@@ -128,7 +133,7 @@ async function getWeather(
   let timer;
   try {
     let payload;
-    if (base === "direct") payload = await forecast(now, request);
+    if (base === "direct") payload = await forecast(now, request, place);
     else {
       const url = new URL(base.replace(/\/+$/, "") + "/weather");
       if (
@@ -136,6 +141,7 @@ async function getWeather(
         !["localhost", "127.0.0.1"].includes(url.hostname)
       )
         throw Error();
+      if (place !== "Pune") url.searchParams.set("city", place.toLowerCase());
       const controller = new AbortController();
       timer = setTimeout(() => controller.abort(), 8500);
       const response = await request(url.href, {
@@ -152,12 +158,13 @@ async function getWeather(
       !Number.isFinite(age) ||
       age < -300000 ||
       age > 10800000 ||
-      city !== "Pune" ||
+      city !== place ||
       scale !== "US AQI" ||
       !Array.isArray(days) ||
       days.length !== 7
     )
       throw Error();
+    const stale = payload.stale === true || age > 45 * 60000;
     const clean = days.map(({ date, temp, aqi, hours, sunrise, sunset }, i) => {
       const expected = new Date(now + 19800000 + i * 86400000)
         .toISOString()
@@ -190,10 +197,20 @@ async function getWeather(
         )
       )
         throw Error();
-      return { date, temp, aqi, hours, sunrise, sunset };
+      return {
+        date,
+        temp,
+        aqi,
+        hours,
+        sunrise,
+        sunset,
+        ...(stale && { stale: true }),
+      };
     });
     return {
       days: clean,
+      fetchedAt,
+      stale,
       source: "Open-Meteo",
       updated: new Date(fetchedAt).toLocaleTimeString("en-IN", {
         timeZone: "Asia/Kolkata",
@@ -213,11 +230,56 @@ async function getWeather(
   }
 }
 
-export {
-  getWeather,
-  sampleWeather,
-  shareReport,
-  extractReport,
-  parseReportCSV,
-  findDoctors,
-};
+export { getWeather, sampleWeather, shareReport, parseReportCSV, findDoctors };
+
+export function priceOptions(data, now = Date.now()) {
+  const { prices, status, source, expiresAt } = data;
+  if (data.city !== undefined && data.city !== "Pune")
+    throw Error("Wrong market");
+  if (!(Date.parse(expiresAt) > now)) throw Error("Expired snapshot");
+  if (status === "estimate") return { prices: {}, priceStatus: status };
+  if (
+    source !== "Agmarknet" ||
+    !["live", "cached"].includes(status) ||
+    !Object.keys(prices).length ||
+    !Object.values(prices).every((p) => {
+      const age = now - Date.parse(p.date + "T00:00:00+05:30");
+      return (
+        Number.isFinite(p.rate) &&
+        p.rate > 0 &&
+        p.rate < 10000 &&
+        age >= 0 &&
+        age < 72 * 3600000 &&
+        Number.isInteger(p.marketCount) &&
+        p.marketCount > 0
+      );
+    })
+  )
+    throw Error("Invalid snapshot");
+  return { prices, priceStatus: status };
+}
+
+export function priceLabel(quote, status) {
+  if (!quote) return "Catalogue estimate";
+  return (
+    (quote.unitAssumed
+      ? "Estimated from"
+      : status === "cached"
+        ? "Cached"
+        : "Live") +
+    " Agmarknet wholesale · ₹" +
+    quote.rate +
+    "/kg · " +
+    quote.date +
+    " · " +
+    quote.marketCount +
+    (quote.marketCount === 1 ? " market" : " markets") +
+    (Array.isArray(quote.commodities)
+      ? " · " + quote.commodities.join(", ")
+      : "") +
+    (Array.isArray(quote.markets)
+      ? " · " + quote.district + " · " + quote.markets.join(", ")
+      : "") +
+    (quote.unitAssumed ? " · assumes ₹/quintal" : "")
+  );
+}

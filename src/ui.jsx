@@ -48,7 +48,8 @@ export function Warning() {
       <h2>Please see a doctor soon</h2>
       {results.serious.map((i) => (
         <b key={i}>
-          {labs[i][0]} · {numbers[i]} {labs[i][1]} · {specialist(i, results)}
+          {labs[i][0]} · {results.stopValues[i] ?? numbers[i]} {labs[i][1]} ·{" "}
+          {specialist(i, results)}
         </b>
       ))}
       <p>
@@ -79,8 +80,14 @@ export function Modal() {
         <h2 id="modal-title">{modal.title}</h2>
         <p>{modal.body}</p>
         {modal.action && (
-          <button className="danger" onClick={modal.action}>
-            Delete my data
+          <button
+            className="danger"
+            onClick={() => {
+              setModal(null);
+              modal.action();
+            }}
+          >
+            {modal.button || "Delete my data"}
           </button>
         )}
         <button onClick={() => setModal(null)}>Close</button>

@@ -1,17 +1,12 @@
+import Landscape from "./Landscape";
+import { Recipes } from "./Recipes";
+import { priceLabel } from "./services";
 import { Studio } from "./Studio";
-import snowArt from "./assets/snow.svg";
-import rainArt from "./assets/rain.svg";
-import nightArt from "./assets/night.svg";
-import springArt from "./assets/spring.svg";
-import autumnArt from "./assets/autumn.svg";
 import { nextWindow } from "./conditions";
 
 import { useApp, Icon, Chip, Link } from "./ui";
 import { foods, labs, routines } from "./data";
 import { shoppingCart, downloadPlan, fmt } from "./shopping";
-import sun from "./assets/sun.svg";
-import coldArt from "./assets/chilly.svg";
-import smogArt from "./assets/inside.svg";
 import walker from "./assets/walk.svg";
 import breakfast from "./assets/meal0.svg";
 import lunch from "./assets/meal1.svg";
@@ -28,7 +23,10 @@ function Forecast() {
           : feed.error ||
             (feed.source === "Sample"
               ? "Offline sample · Pune"
-              : "Open-Meteo · CAMS · Updated " + feed.updated + " IST")}
+              : (feed.stale ? "Stale forecast · " : "") +
+                "Open-Meteo · CAMS · Updated " +
+                feed.updated +
+                " IST")}
         {source === "Simulation" ? " · Simulation on" : ""}
       </small>
       {feed.source !== "Sample" && (
@@ -53,22 +51,9 @@ function Forecast() {
   );
 }
 function Weather() {
-  const {
-    time,
-    preview,
-    setPreview,
-    days,
-    scenario,
-    setScenario,
-    seasons,
-    plan,
-    source,
-    smog,
-    cold,
-    setSmog,
-    setCold,
-  } = useApp();
+  const { time, days, seasons, plan, source } = useApp();
   const w = plan[0].weather;
+  const paused = plan[0].routine[3] === "Paused";
   const today = days[0];
   const label = {
     rain: "Rain",
@@ -78,8 +63,9 @@ function Weather() {
     cloud: "Cloudy",
     clear: "Clear",
   }[w.condition];
-  const reason =
-    w.aqi === null
+  const reason = today.stale
+    ? "Forecast out of date."
+    : w.aqi === null
       ? "AQI unavailable."
       : w.aqi > 100
         ? "High US AQI · " + w.aqi + "."
@@ -88,23 +74,7 @@ function Weather() {
   return (
     <>
       <div className="hero">
-        <img
-          className="land"
-          src={
-            {
-              snow: snowArt,
-              autumn: autumnArt,
-              spring: springArt,
-              rain: rainArt,
-              night: nightArt,
-              mist: smogArt,
-              cloud: coldArt,
-              frost: coldArt,
-            }[seasons.theme] || sun
-          }
-          alt=""
-        />
-        <div className="air near" aria-hidden="true" />
+        <Landscape theme={seasons.theme} />
         <section>
           <div className="line location">
             <Icon name="pin" size={18} />
@@ -127,79 +97,26 @@ function Weather() {
               US AQI {w.aqi ?? "N/A"}
             </span>
           </div>
-          <div className="window">
-            <Icon name="clock" size={17} />
-            {w.inside
-              ? "Current conditions"
-              : w.chilly
-                ? "Cold weather"
-                : "Suggested outdoor hour"}{" "}
-            <b>
+          {paused ? (
+            <p>Movement paused for review</p>
+          ) : (
+            <div className="window">
+              <Icon name="clock" size={17} />
               {w.inside
-                ? "Stay indoors"
+                ? "Current conditions"
                 : w.chilly
-                  ? "Indoor warm-up"
-                  : nextWindow(today, time)}
-            </b>
-          </div>
-          <div className="switches">
-            <label>
-              <input
-                type="checkbox"
-                role="switch"
-                checked={smog}
-                onChange={(e) => setSmog(e.target.checked)}
-              />
-              Smoggy day
-            </label>
-          </div>
+                  ? "Cold weather"
+                  : "Suggested outdoor hour"}{" "}
+              <b>
+                {w.inside
+                  ? "Stay indoors"
+                  : w.chilly
+                    ? "Indoor warm-up"
+                    : nextWindow(today, time)}
+              </b>
+            </div>
+          )}
         </section>
-      </div>
-      <div className="timebar">
-        <label htmlFor="clockPreview">
-          {preview === null ? "Pune time" : "Preview"} · {time} IST
-        </label>
-        <input
-          type="range"
-          id="clockPreview"
-          min="0"
-          max="23"
-          step="1"
-          value={Number(time.slice(0, 2))}
-          aria-valuetext={time + " IST"}
-          onChange={(e) => setPreview(+e.target.value)}
-        />
-        <button
-          className="link"
-          disabled={preview === null}
-          onClick={() => setPreview(null)}
-        >
-          Now
-        </button>
-        <small>
-          Sunrise {today.sunrise} · Sunset {today.sunset}
-        </small>
-      </div>
-      <div
-        className="mealWeather"
-        role="group"
-        aria-label="Simulate today’s weather"
-      >
-        <strong>Simulate today</strong>
-        {[
-          ["forecast", "Forecast"],
-          ["cold", "Cold morning"],
-          ["rain", "Rainy day"],
-          ["hot", "Hot day"],
-        ].map(([id, label]) => (
-          <button
-            key={id}
-            aria-pressed={cold ? id === "cold" : scenario === id}
-            onClick={() => (id === "cold" ? setCold(!cold) : setScenario(id))}
-          >
-            {label}
-          </button>
-        ))}
       </div>
       <Forecast />
       {w.inside && (
@@ -269,14 +186,27 @@ function Meals({ day = 0 }) {
               }
             </div>
             <small>{m.why}</small>
+            {!m.recipe && !m.ruleId.startsWith("festival.") && (
+              <small>
+                Base selection ·{" "}
+                {m.influences?.join(", ") || "General preferences and weather"}
+              </small>
+            )}
             <details className="ingredients">
               <summary>Ingredients · ≈ ₹{m.cost}</summary>
               <p>
                 {m.items
-                  .map((x) => (x === "Mushrooms" ? "UV-exposed mushrooms" : x))
+                  .map((x) =>
+                    !m.recipe && x === "Mushrooms" ? "UV-exposed mushrooms" : x,
+                  )
                   .join(" · ")}
               </p>
             </details>
+            <Recipes
+              key={day + "-" + i + "-" + m.name}
+              meal={m}
+              slot={day + "-" + i}
+            />
             {m.ruleId.startsWith("festival.") ? (
               <small>Change in Plan studio</small>
             ) : (
@@ -285,7 +215,8 @@ function Meals({ day = 0 }) {
                 aria-label={"Swap " + m.key}
                 onClick={() => swap(day, i)}
               >
-                ↻ Swap <span>{1 + (m.swap || 0)}/3</span>
+                ↻ Swap{" "}
+                {m.recipe ? "to planner" : <span>{1 + (m.swap || 0)}/3</span>}
               </button>
             )}
           </div>
@@ -305,6 +236,13 @@ function Movement({ day = 0 }) {
     routine: [name, min, loc, level, steps],
     weather,
   } = plan[day];
+  if (level === "Paused")
+    return (
+      <section className="card">
+        <h2>{name}</h2>
+        <p>{steps}</p>
+      </section>
+    );
   return (
     <>
       <section className="card move">
@@ -321,9 +259,11 @@ function Movement({ day = 0 }) {
         <p className="small">
           {byName.Hemoglobin === "Low"
             ? "Low Hb · Keep it easy and rest if tired."
-            : "Glucose " +
-              byName["Fasting glucose"].toLowerCase() +
-              " · Regular movement supports glucose balance."}
+            : byName["Fasting glucose"] === "Missing"
+              ? "General movement · No fasting glucose result available."
+              : "Glucose " +
+                byName["Fasting glucose"].toLowerCase() +
+                " · Regular movement supports glucose balance."}
         </p>
         {page === "Today" && (
           <button className="primary" onClick={() => go("Move")}>
@@ -350,7 +290,7 @@ function Movement({ day = 0 }) {
 
 export function Today() {
   const {
-    results: { flagged, byName },
+    results: { flagged, byName, wellness, measured },
     numbers,
   } = useApp();
   const tips = [
@@ -358,7 +298,7 @@ export function Today() {
       "Low vitamin D · Morning sun exposure varies. Avoid sunburn and discuss your result with a clinician.",
     byName["Fasting glucose"] === "High" &&
       "High glucose · Choose unsweetened drinks and whole fruit.",
-    byName.TSH !== "Normal" &&
+    ["High", "Low"].includes(byName.TSH) &&
       "Discuss your TSH result with an endocrinologist before changing your diet.",
   ].filter(Boolean);
   return (
@@ -383,7 +323,25 @@ export function Today() {
               <h2>Report highlights</h2>
               <Link to="Report">Edit</Link>
             </div>
-            {(flagged.length ? flagged : [0, 1, 2]).map((i) => (
+            {labs.some((_, i) => numbers[i] == null) && (
+              <small>
+                {wellness
+                  ? "General wellness"
+                  : measured.length
+                    ? "Partial report · " +
+                      measured.map((i) => labs[i][0]).join(", ")
+                    : "Informational results only"}
+                . Only confirmed results with planner rules are used. Missing
+                tests are unavailable, never assumed normal.
+              </small>
+            )}
+            {(flagged.length
+              ? flagged
+              : labs
+                  .map((_, i) => i)
+                  .filter((i) => numbers[i] != null)
+                  .slice(0, 3)
+            ).map((i) => (
               <div className="row strip" key={i}>
                 <b>{labs[i][0]}</b>
                 <div className="tools">
@@ -402,7 +360,8 @@ export function Today() {
   );
 }
 export function Move() {
-  const { plan, results } = useApp();
+  const { plan, results, safety } = useApp();
+  if (safety.holdMovement) return <Movement />;
   return (
     <>
       <Weather />
@@ -459,10 +418,10 @@ function Shopping() {
       </div>
       <small>
         English / Hindi / Marathi · 7 days · Rough quantities and Pune prices
-        for one. Excludes oil and spices. Estimates from demo catalogue · 18 Dec
-        2026.{" "}
-        {Object.keys(prices).length > 0 &&
-          "Agmarknet wholesale where marked. Retail may be higher."}
+        for one. Excludes oil and spices.{" "}
+        {Object.keys(prices).length
+          ? "Agmarknet rates are Pune wholesale medians by market date. Retail may be higher. Other items use catalogue estimates."
+          : "Catalogue estimates only."}
       </small>
       <div className="budget" aria-live="polite">
         <div className="row">
@@ -507,9 +466,7 @@ function Shopping() {
                   </span>
                   <small>
                     {grams} g · ₹{cost} <br />
-                    {prices[name]
-                      ? "Agmarknet " + prices[name].date
-                      : "Estimate"}
+                    {priceLabel(prices[name], options.priceStatus)}
                   </small>
                 </label>
                 <div className="qty">

@@ -22,7 +22,10 @@ with sync_playwright() as runner:
         new PerformanceObserver(list=>{stats.long+=list.getEntries().length}).observe({type:"longtask"})
       }
     """)
-    page.goto((Path(__file__).resolve().parents[1]/"Mausam-Thali-Offline.html").as_uri())
+    page.goto("about:blank")
+    if os.getenv('OFFLINE_URL'): page.goto(os.getenv('OFFLINE_URL'))
+    else: page.set_content((Path(__file__).resolve().parents[1] / "Mausam-Thali-Offline.html").read_text(encoding="utf-8"))
+    page.locator(".demoTools summary").click()
     picker = page.get_by_label("Weather scene")
     picker.select_option("snow")
     page.wait_for_function("stats.frames>6")

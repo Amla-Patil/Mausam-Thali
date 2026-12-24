@@ -17,3 +17,7 @@ The React and Vite client works offline. The optional SAM architecture uses API 
 ChatGPT and Codex assisted with implementation, testing and documentation. The local walkthrough uses simulated weather, estimated grocery prices and template answers. No live AWS execution is claimed in this draft. Before submitting, add only the cloud resources and model calls actually demonstrated, along with the repository, hosted site and video links.
 
 Weather credits go to Open-Meteo and CAMS. The optional wholesale adapter targets Agmarknet through OGD India. See README.md for attribution and licence links. The catalogue and prices are illustrative unless explicitly sourced. Sample clinics and reports are fictional. Food and fitness guidance, not medical advice.
+
+## Integrated release evidence
+
+The three-city planner can now share the main HTTP API and forecast cache. Optional Nova suggestions go through catalogue and safety checks. The default deployment keeps paid planning inference off. Local testing passed all 37 adversarial fixtures with no hard-constraint violations and validated all 18 accepted plans. Weather and model dependencies were simulated. The one-minute local walkthrough shows city changes, locks, shopping and a safety pause. Include measured AWS results only after running the Mumbai guide.
