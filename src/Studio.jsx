@@ -82,6 +82,7 @@ export function Studio() {
     source,
     log,
   } = useApp();
+  const [showEvaluation, setShowEvaluation] = useState(false);
   const [cloud, setCloud] = useState("");
   const [amount, setAmount] = useState(String(options.budget || ""));
   const current = useRef(plan);
@@ -254,23 +255,27 @@ export function Studio() {
           />
         </details>
       )}
-      <details>
+      <details
+        onToggle={(event) => setShowEvaluation(event.currentTarget.open)}
+      >
         <summary>Fixture evaluation and session decisions</summary>
         <p>{evaluation.environment}</p>
-        <SafetyEvalPanel
-          evalReport={evalReport}
-          safetyLog={log}
-          bedrockUsed={log.some((x) => x.action === "Bedrock tool")}
-          fallbackUsed={log.some(
-            (x) => x.sync === "Offline fallback" || x.action === "Template",
-          )}
-          weatherSource={source}
-          priceSource={
-            Object.keys(prices || {}).length
-              ? "Market where marked and catalogue estimates"
-              : "Catalogue estimates"
-          }
-        />
+        {showEvaluation && (
+          <SafetyEvalPanel
+            evalReport={evalReport}
+            safetyLog={log}
+            bedrockUsed={log.some((x) => x.action === "Bedrock tool")}
+            fallbackUsed={log.some(
+              (x) => x.sync === "Offline fallback" || x.action === "Template",
+            )}
+            weatherSource={source}
+            priceSource={
+              Object.keys(prices || {}).length
+                ? "Market where marked and catalogue estimates"
+                : "Catalogue estimates"
+            }
+          />
+        )}
       </details>
       {API_BASE && (
         <details>
