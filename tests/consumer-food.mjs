@@ -70,6 +70,19 @@ assert.deepEqual(
     .rates,
   {},
 );
+// A successful HTTP response alone cannot establish a usable mandi quote.
+for (const invalid of [
+  { unitAssumed: true },
+  { unit: "INR/quintal" },
+  { district: "Pune" },
+  { date: "2000-01-01" },
+  { marketCount: 0 },
+]) {
+  const quote = await foodFixtures.market(store, market.city);
+  Object.assign(quote.prices.Tomato, invalid);
+  const result = await post(market, 200, { market: async () => quote });
+  assert.deepEqual(result.rates, {});
+}
 const swap = {
   action: "swapRecipe",
   id: "23",
